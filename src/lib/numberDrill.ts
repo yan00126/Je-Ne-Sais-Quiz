@@ -1,7 +1,7 @@
 // Adaptive number dictation, all on the phone. Each category (60–79, prices, times…) keeps its own
 // accuracy and tier, replayed from the saved answers, so nothing extra needs storing.
 //
-// - Score per answer: 1 right, 0.5 right but slow (or after a replay), 0 wrong.
+// - Score per answer: 1 right, 0.5 right but slow (or after a replay), 0 wrong. See scoreFor.
 // - Accuracy: the last WINDOW answers at the category's current tier, newer answers counting more.
 // - How often a category comes up: weight = (1 − accuracy) + FLOOR, so weak ones come up most
 //   and mastered ones still come back now and then.
@@ -110,12 +110,39 @@ export function pickCategory(state: DrillState, rng: Rng = Math.random, last: Ca
   );
 }
 
-// How long typing may take, from the end of the audio, before a right answer counts as slow.
-export function slowAfterMs(item: Pick<NumberItem, 'display'>) {
-  return 4000 + 350 * item.display.split(' (')[0].replace(/\D/g, '').length;
+// Right but slow counts as half. Speed is judged in two parts, both from the end of the audio, so the
+// voice's own start-up delay never counts:
+// - thinking: from the end of the audio to the first key typed (typing while it plays counts as 0);
+// - typing: from then until « Vérifier », with time per digit for thumbs on a phone keypad and the tap.
+export const THINK_MS = 5000;
+// Multiple choice (no typing): from the end of the audio to the tap, with time to read the four options.
+export const CHOICE_MS = 7000;
+export type AnswerTiming = { thinkMs: number; typeMs: number };
+
+export function digitsOf(item: Pick<NumberItem, 'display'>) {
+  return item.display.split(' (')[0].replace(/\D/g, '').length;
 }
 
-export function scoreFor(correct: boolean, ms: number, replays: number, item: Pick<NumberItem, 'display'>) {
+export function typeLimitMs(item: Pick<NumberItem, 'display'>) {
+  return 4000 + 800 * digitsOf(item);
+}
+
+// Splits the time between the end of the audio, the first key and « Vérifier ». Null times mean the
+// audio has not ended (answered while it plays) or nothing was typed yet; both count as fast.
+export function answerTiming(audioEnd: number | null, firstKey: number | null, now: number): AnswerTiming {
+  if (audioEnd === null) return { thinkMs: 0, typeMs: 0 };
+  const start = firstKey === null ? now : Math.max(firstKey, audioEnd);
+  return { thinkMs: Math.max(0, start - audioEnd), typeMs: Math.max(0, now - start) };
+}
+
+type Timed = Pick<NumberItem, 'display'> & { choices?: unknown };
+
+export function isSlow(timing: AnswerTiming, item: Timed) {
+  if (item.choices) return timing.thinkMs + timing.typeMs > CHOICE_MS;
+  return timing.thinkMs > THINK_MS || timing.typeMs > typeLimitMs(item);
+}
+
+export function scoreFor(correct: boolean, timing: AnswerTiming, replays: number, item: Timed) {
   if (!correct) return 0;
-  return replays > 0 || ms > slowAfterMs(item) ? 0.5 : 1;
+  return replays > 0 || isSlow(timing, item) ? 0.5 : 1;
 }
