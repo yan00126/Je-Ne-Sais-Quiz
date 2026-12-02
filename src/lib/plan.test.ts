@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { speakingCounts, stepProgress, todaysPlan, writingCounts } from './plan.ts';
+import { dailyVocabProgress, speakingCounts, stepProgress, todaysPlan, writingCounts } from './plan.ts';
 
 test('the daily plan is about an hour and alternates writing and speaking', () => {
   const even = todaysPlan(new Date(2026, 9, 30));
@@ -60,4 +60,12 @@ test('writing and speaking alternate across month ends and DST changes', () => {
     if (previous === undefined) delete process.env.TZ;
     else process.env.TZ = previous;
   }
+});
+
+test('the daily vocab task counts only its fixed set, so cards falling due again do not undo it', () => {
+  const ids = ['v1', 'v2', 'v3'];
+  assert.deepEqual(dailyVocabProgress(ids, new Set(['v1'])), { total: 3, left: 2 });
+  // v1, v2, v3 reviewed; v9 (not in the set) and v1 again are just extra practice.
+  assert.deepEqual(dailyVocabProgress(ids, new Set(['v1', 'v2', 'v3', 'v9'])), { total: 3, left: 0 });
+  assert.deepEqual(dailyVocabProgress([], new Set()), { total: 0, left: 0 });
 });

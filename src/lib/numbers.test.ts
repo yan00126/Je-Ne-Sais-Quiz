@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CATEGORIES, frenchNumber, groupDigits, makeItem, MAX_TIER, type CategoryId, type Rng } from './numbers.ts';
+import { CATEGORIES, frenchNumber, groupDigits, makeItem, makeTypedItem, MAX_TIER, type CategoryId, type Rng } from './numbers.ts';
 
 // A seeded random generator, so failures can be reproduced.
 function seeded(seed: number): Rng {
@@ -39,7 +39,7 @@ test('every category makes items at every tier that accept their own answer', ()
   for (const c of CATEGORIES)
     for (let tier = 0; tier <= MAX_TIER; tier++)
       for (let i = 0; i < 300; i++) {
-        const item = makeItem(c.id, tier, rng);
+        const item = makeTypedItem(c.id, tier, rng);
         const answer = item.display.split(' (')[0];
         assert.ok(item.check(answer), `${c.id} t${tier}: "${answer}" for "${item.spoken}"`);
         assert.ok(!item.check(''), `${c.id}: empty answer accepted`);
@@ -75,7 +75,7 @@ test('prices', () => {
   // 12 euros 50: euros = 2 + floor(0.1 * 98) = 11 → use explicit check on the made item instead.
   const rng = seeded(11);
   for (let i = 0; i < 200; i++) {
-    const item = makeItem('price', 0, rng);
+    const item = makeTypedItem('price', 0, rng);
     const [euros, cents] = item.display.replace(' €', '').split(',');
     assert.ok(item.check(`${euros}${cents ? `€${cents}` : '€'}`), item.display);
     assert.ok(item.check(`${euros}${cents ? `.${cents}` : ''}`), item.display);
@@ -90,7 +90,7 @@ test('times: 24-hour and everyday', () => {
   const rng = seeded(5);
   let everyday = 0;
   for (let i = 0; i < 400; i++) {
-    const item = makeItem('time', 1, rng);
+    const item = makeTypedItem('time', 1, rng);
     const [h, m] = item.display.split(' (')[0].split(' h ').map(Number);
     for (const typed of [`${h}h${String(m).padStart(2, '0')}`, `${h}:${String(m).padStart(2, '0')}`, `${h} h ${m}`]) assert.ok(item.check(typed), `${typed} for ${item.spoken}`);
     if (m === 0) assert.ok(item.check(`${h}h`));
@@ -102,7 +102,7 @@ test('times: 24-hour and everyday', () => {
 
 test('everyday time: moins le quart is the hour before, morning or evening', () => {
   // < 0.5 picks the everyday style; then offset index 3 of 4 (moins le quart), no midi/minuit, hour 7.
-  const item = makeItem('time', 0, fixed(0.6, 0.8, 0.9, 6 / 11));
+  const item = makeTypedItem('time', 0, fixed(0.6, 0.8, 0.9, 6 / 11));
   assert.equal(item.spoken, 'sept heures moins le quart');
   assert.ok(item.check('6h45'));
   assert.ok(item.check('18:45'));
@@ -112,18 +112,18 @@ test('everyday time: moins le quart is the hour before, morning or evening', () 
 test('dates accept a month name or number', () => {
   const rng = seeded(9);
   for (let i = 0; i < 200; i++) {
-    const item = makeItem('date', 0, rng);
+    const item = makeTypedItem('date', 0, rng);
     const [day, month] = item.display.split(' ');
     const d = day.replace('er', '');
     const mi = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'].indexOf(month) + 1;
     for (const typed of [`${d} ${month}`, `le ${d} ${month}`, `${d}/${String(mi).padStart(2, '0')}`, `${d}.${mi}`, `${d} ${month.normalize('NFD').replace(/[̀-ͯ]/g, '')}`])
       assert.ok(item.check(typed), `${typed} for ${item.spoken}`);
   }
-  const withYear = makeItem('date', 1, rng);
+  const withYear = makeTypedItem('date', 1, rng);
   const [d, m, y] = withYear.display.split(' ');
   assert.ok(withYear.check(`${d} ${m} ${y}`));
   assert.ok(!withYear.check(`${d} ${m}`), 'year required from tier 1');
-  assert.equal(makeItem('date', 0, fixed(0, 0)).spoken, 'Le premier janvier');
+  assert.equal(makeTypedItem('date', 0, fixed(0, 0)).spoken, 'Le premier janvier');
 });
 
 test('phone numbers are read in pairs', () => {
@@ -137,22 +137,22 @@ test('phone numbers are read in pairs', () => {
 });
 
 test('percentages and temperatures', () => {
-  const pct = makeItem('percent', 1, fixed(0.5, 0.1, 0.5)); // 2 + floor(0.5 * 98) = 51, tenth 1 + floor(0.5 * 9) = 5
+  const pct = makeTypedItem('percent', 1, fixed(0.5, 0.1, 0.5)); // 2 + floor(0.5 * 98) = 51, tenth 1 + floor(0.5 * 9) = 5
   assert.equal(pct.spoken, 'cinquante et un virgule cinq pour cent');
   for (const ok of ['51,5', '51.5', '51,5 %', '51,5%']) assert.ok(pct.check(ok), ok);
   assert.ok(!pct.check('51'));
 
-  const cold = makeItem('temperature', 0, fixed(0.1)); // -15 + floor(0.1 * 51) = -10
+  const cold = makeTypedItem('temperature', 0, fixed(0.1)); // -15 + floor(0.1 * 51) = -10
   assert.equal(cold.spoken, 'moins dix degrés');
   for (const ok of ['-10', '-10°', '-10 °C', '−10', 'moins 10']) assert.ok(cold.check(ok), ok);
   assert.ok(!cold.check('10'));
-  assert.equal(makeItem('temperature', 0, fixed(15.5 / 51)).spoken, 'zéro degré');
+  assert.equal(makeTypedItem('temperature', 0, fixed(15.5 / 51)).spoken, 'zéro degré');
 });
 
 test('times use feminine "une"', () => {
   const rng = seeded(1);
   for (let i = 0; i < 400; i++) {
-    const s = makeItem('time', 1, rng).spoken;
+    const s = makeTypedItem('time', 1, rng).spoken;
     assert.ok(!/\bun heure|et un heures|heures? (?:vingt|trente|quarante|cinquante) et un\b/.test(s), s);
   }
 });

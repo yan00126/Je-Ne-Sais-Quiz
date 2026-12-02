@@ -21,7 +21,8 @@ const SIZES = [
 ];
 
 // steps: { text | re | label, exact?, wait? } to tap (label = accessibility label), { fill } to type in the first text field.
-// expect: what must be fully visible: buttons by text (string = exact, RegExp) or { label }, fields by { placeholder }.
+// expect: what must be fully visible: buttons by text (string = exact, RegExp, or { re, all: n } for at least n buttons that
+// must all show) or { label }, fields by { placeholder }.
 // The eight tiles of the matching question for the first new word (fixed by its seed, with no word met yet).
 const MATCH_V001 = ['un logiciel', 'un vêtement', 'un logement', 'un paiement', 'software', 'housing, accommodation', 'a piece of clothing', 'a payment'].map((label) => ({ label }));
 const SCENARIOS = [
@@ -42,11 +43,19 @@ const SCENARIOS = [
   { id: 'reading-result', route: '/practice/reading', steps: [{ text: 'A', exact: true, wait: 1000 }, { text: 'Question suivante', exact: true }, { text: 'A', exact: true, wait: 1000 }, { text: 'Voir le résultat', exact: true, wait: 1200 }], expect: [/^Résultat : /, 'Document suivant'] },
   { id: 'reading-answered', route: '/practice/reading', steps: [{ text: 'A', exact: true, wait: 1200 }], expect: [/^(Question suivante|Voir le résultat)$/] },
   { id: 'numbers-keyboard', route: '/practice/listening', keyboard: true, steps: [{ text: 'Nombres', exact: true, wait: 2500 }, { fill: '3' }], expect: [{ placeholder: 'Votre réponse' }, 'Vérifier', 'Je ne sais pas'] },
+  // Times, dates, prices… are four options: all of them and « Je ne sais pas » on the first screen, then « Continuer ».
+  { id: 'numbers-choice', route: '/practice/listening?numbers=date', steps: [{ text: 'Nombres', exact: true, wait: 2500 }], expect: [{ re: '^\\d+(er)? \\S+$', all: 4 }, 'Je ne sais pas'] },
+  // The longest labels: dates with the year, prices in the thousands.
+  { id: 'numbers-choice-long', route: '/practice/listening?numbers=date:2', steps: [{ text: 'Nombres', exact: true, wait: 2500 }], expect: [{ re: '^\\d+(er)? \\S+ \\d{4}$', all: 4 }, 'Je ne sais pas'] },
+  { id: 'numbers-choice-price', route: '/practice/listening?numbers=price:2', steps: [{ text: 'Nombres', exact: true, wait: 2500 }], expect: [{ re: '€$', all: 4 }, 'Je ne sais pas'] },
+  { id: 'numbers-choice-answered', route: '/practice/listening?numbers=time', steps: [{ text: 'Nombres', exact: true, wait: 2500 }, { re: '^\\d+ h \\d+$', wait: 1200 }], expect: ['Continuer'] },
   { id: 'writing', route: '/practice/writing', expect: [/^Commencer \(/] },
   { id: 'writing-keyboard', route: '/practice/writing', keyboard: true, steps: [{ re: '^Commencer \\(' }, { fill: 'Salut Marc, je fais une fête samedi.' }], expect: ['Terminer et enregistrer'] },
   { id: 'writing-change-task', route: '/practice/writing', keyboard: true, steps: [{ re: '^Commencer \\(' }, { fill: 'Salut Marc.' }, { text: 'Tâche 2', exact: true, wait: 900 }], expect: ['Garder mon texte', 'Changer de tâche'] },
   { id: 'speaking', route: '/practice/speaking', steps: [{ text: 'Tâche 3', exact: true }], expect: ['● Enregistrer'] },
   { id: 'shadowing-setup', route: '/practice/shadowing', steps: [{ text: 'Par niveau', exact: true }], expect: [/^Commencer · /] },
+  { id: 'shadowing-playing', route: '/practice/shadowing', steps: [{ text: 'Par niveau', exact: true }, { re: '^Commencer · ', wait: 1500 }], expect: [{ label: 'Pause' }, { label: 'Suivante' }, { label: 'Arrêter la série' }] },
+  { id: 'shadowing-playing-b2', route: '/practice/shadowing', steps: [{ text: 'Par niveau', exact: true }, { text: 'Avancé', exact: true }, { re: '^Commencer · ', wait: 1500 }, { text: 'Voir la traduction', exact: true }], expect: [{ label: 'Pause' }, { label: 'Suivante' }, { label: 'Arrêter la série' }] },
   { id: 'shadowing-options', route: '/practice/shadowing', steps: [{ text: 'Par niveau', exact: true }, { label: 'Options de la série', wait: 900 }], expect: ['Longue', 'Masqué', 'OK'] },
   { id: 'dialogue-hints', route: '/practice/dialogue', steps: [{ re: 'Indice$' }, { re: 'Indice$' }], expect: ['● Répondre', /Indice$/] },
   // Weak points and the way to the grammar cards on the first screen of « Mes erreurs ».
@@ -74,6 +83,7 @@ const fakeSpeech = () => {
 
 function locate(page, want) {
   if (want instanceof RegExp) return page.getByText(want);
+  if (want.re) return page.getByText(new RegExp(want.re));
   if (want.placeholder) return page.getByPlaceholder(want.placeholder, { exact: true });
   if (typeof want === 'object') return page.getByLabel(want.label, { exact: true });
   return page.getByText(want, { exact: true });
@@ -81,9 +91,11 @@ function locate(page, want) {
 
 // Visible = entirely inside the window and the topmost thing at its centre and near its top and bottom edges
 // (not even partly under a bar or the keyboard).
-async function visibility(locator) {
+// all: every one of at least `all` matches must be visible (otherwise one visible match is enough).
+async function visibility(locator, all) {
   const count = await locator.count();
   if (!count) return 'missing';
+  if (all && count < all) return `only ${count} of ${all}`;
   for (let i = 0; i < count; i++) {
     const r = await locator.nth(i).evaluate((el) => {
       const b = el.closest('[role=button],[role=tab],button') || el;
@@ -94,7 +106,8 @@ async function visibility(locator) {
       const ys = [box.top + box.height / 2, box.top + Math.min(4, box.height / 2), box.bottom - Math.min(4, box.height / 2)];
       return ys.every((y) => { const hit = document.elementFromPoint(x, y); return hit && (b.contains(hit) || hit.contains(b)); }) ? 'ok' : 'covered';
     });
-    if (r === 'ok') return r;
+    if (all && r !== 'ok') return `#${i + 1} ${r}`;
+    if (r === 'ok' && !all) return r;
     if (i === count - 1) return r;
   }
 }
@@ -137,8 +150,8 @@ async function visibility(locator) {
           }
           await page.screenshot({ path: `${OUT}/${name}.png` });
           for (const want of sc.expect) {
-            const v = await visibility(locate(page, want));
-            if (v !== 'ok') failures.push(`${name}: « ${want.label || want.placeholder || want} » ${v}`);
+            const v = await visibility(locate(page, want), want.all);
+            if (v !== 'ok') failures.push(`${name}: « ${want.label || want.placeholder || want.re || want} » ${v}`);
           }
         } catch (e) {
           failures.push(`${name}: ${e.message.split('\n')[0]}`);

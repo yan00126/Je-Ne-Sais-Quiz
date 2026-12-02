@@ -12,6 +12,7 @@ import { makeStyles, useTheme } from '../theme/ThemeProvider';
 import { BottomBar, GridPaper, tap } from './ui';
 
 // count: short progress for a tile's corner (« 2/3 », « 48 cartes »).
+// n/target: how far along the step is (vocab: cards of today's fixed set reviewed / its size).
 export type StepState = { step: Step; done: boolean; label: string; count: string; n: number; target: number };
 export type TodayData = { steps: StepState[]; minutes: number; streak: number; level: Level | null; now: Date };
 
@@ -271,7 +272,7 @@ export function TodayCahier({ steps, minutes, streak }: TodayData) {
                   <Text style={s.count}>{x.count}</Text>
                 )}
               </View>
-              {current && x.target > 1 && (
+              {current && x.step.id !== 'vocab' && x.target > 1 && (
                 <View style={s.blocks}>
                   {Array.from({ length: x.target }, (_, k) => (
                     <View key={k} style={[s.block, k < x.n && { backgroundColor: t.skills[x.step.skill].color }]} />
@@ -465,7 +466,7 @@ export function TodayMetro({ steps, minutes, streak, level, now }: TodayData) {
                     !x.done && <Text style={[s.stationCount, isNext && { color: look.color }]}>{x.count}</Text>
                   )}
                 </View>
-                {isNext && x.target > 1 && (
+                {isNext && x.step.id !== 'vocab' && x.target > 1 && (
                   <View style={s.segments}>
                     {Array.from({ length: x.target }, (_, k) => (
                       <View key={k} style={[s.segment, { backgroundColor: k < x.n ? look.color : '#C9D6F5' }]} />
