@@ -91,6 +91,8 @@ export type NumberItem = {
   prompt: string; // what to type, e.g. "Tapez l'heure"
   keyboard: 'numbers-and-punctuation' | 'default';
   check: (typed: string) => boolean;
+  choices?: string[]; // set for multiple-choice items: four options, one of them `answer`
+  answer?: string;
 };
 
 const int = (rng: Rng, min: number, max: number) => min + Math.floor(rng() * (max - min + 1));
@@ -356,6 +358,12 @@ function temperatureItem(rng: Rng, tier: number): NumberItem {
 }
 
 export function makeItem(category: CategoryId, tier: number, rng: Rng = Math.random): NumberItem {
+  const item = makeTypedItem(category, tier, rng);
+  return CHOICE_CATEGORIES.has(category) ? asChoice(item, rng) : item;
+}
+
+// The item with a typed answer, before any multiple choice (the typed graders are kept and tested for later).
+export function makeTypedItem(category: CategoryId, tier: number, rng: Rng): NumberItem {
   switch (category) {
     case 'n0_59': {
       const n = tier >= 2 ? int(rng, 2, 59) : int(rng, 0, 59);
@@ -382,5 +390,160 @@ export function makeItem(category: CategoryId, tier: number, rng: Rng = Math.ran
       return percentItem(rng, tier);
     case 'temperature':
       return temperatureItem(rng, tier);
+  }
+}
+
+// ---------- Multiple choice ----------
+// Times, dates, prices, percentages and temperatures are awkward to type on a phone (units, « h », months),
+// so they are asked as four options instead. The wrong options are what the ear tends to mix up:
+// 75 / 95, deux / douze, quinze / cinquante, et quart / moins le quart, juin / juillet…
+
+export const CHOICE_CATEGORIES: ReadonlySet<CategoryId> = new Set(['price', 'time', 'date', 'percent', 'temperature']);
+
+// Numbers that sound like n, within [min, max], nearest-sounding first.
+export function soundAlikes(n: number, min: number, max: number): number[] {
+  const out: number[] = [];
+  const r = n % 100;
+  const base = n - r;
+  const add = (x: number) => {
+    if (Number.isInteger(x) && x >= min && x <= max && x !== n && !out.includes(x)) out.push(x);
+  };
+  // soixante-quinze (75) / quatre-vingt-quinze (95) / soixante-cinq (65) / quatre-vingt-cinq (85)
+  if (r >= 60) {
+    add(base + (r >= 80 ? r - 20 : r + 20));
+    add(base + (r % 20 >= 10 ? r - 10 : r + 10));
+  }
+  // deux / douze, trois / treize … six / seize
+  const u = r % 10;
+  if (r < 20 && u >= 2 && u <= 6) add(base + (r < 10 ? r + 10 : r - 10));
+  // treize / trente, quatorze / quarante, quinze / cinquante, seize / soixante
+  const TEEN_TENS: Record<number, number> = { 13: 30, 14: 40, 15: 50, 16: 60, 30: 13, 40: 14, 50: 15, 60: 16 };
+  if (TEEN_TENS[r] !== undefined) add(base + TEEN_TENS[r]);
+  // cent / cents, mille: the hundreds digit misheard
+  if (n >= 100) add(n + (Math.floor(n / 100) % 10 >= 5 ? -100 : 100));
+  for (const d of [1, -1, 10, -10, 2, -2, 20, -20, 3, -3, 5, -5]) add(n + d);
+  return out;
+}
+
+const shuffled = <T,>(rng: Rng, list: T[]) => {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+// Three wrong options: the first two from the most confusable candidates, the third at random among the rest.
+function pickWrong(rng: Rng, candidates: string[], answer: string, exclude: string[] = []): string[] {
+  const pool = candidates.filter((c, i) => c !== answer && !exclude.includes(c) && candidates.indexOf(c) === i);
+  return [...pool.slice(0, 2), ...shuffled(rng, pool.slice(2)).slice(0, 1)];
+}
+
+function withChoices(rng: Rng, item: NumberItem, answer: string, wrong: string[], prompt: string): NumberItem {
+  if (wrong.length < 3) throw new Error(`withChoices: not enough options for ${answer}`);
+  return { ...item, prompt, answer, choices: shuffled(rng, [answer, ...wrong]), check: (s) => s === answer };
+}
+
+const fmtTime = (h: number, m: number) => `${h} h ${String(m).padStart(2, '0')}`;
+
+function parseTime(s: string): [number, number] {
+  const m = s.match(/^(\d+) h (\d+)/)!;
+  return [Number(m[1]), Number(m[2])];
+}
+
+function timeChoices(rng: Rng, item: NumberItem): NumberItem {
+  const answer = item.display.split(' (')[0];
+  const [h, m] = parseTime(answer);
+  const equal = item.display.match(/\d+ h \d+/g)!; // "6 h 45 (ou 18 h 45)": both are right
+  const c: string[] = [];
+  // et quart / moins le quart: 6 h 45 ↔ 7 h 15 and 6 h 15; et demie ↔ moins le quart
+  // Only when the time was said the everyday way (spoken with quart, demie, moins…).
+  const everyday = /quart|demi|moins|midi|minuit/.test(item.spoken) || item.display.includes('(ou');
+  if (everyday && m === 45) c.push(fmtTime((h + 1) % 24, 15), fmtTime(h, 15));
+  if (everyday && m === 15) c.push(fmtTime((h + 23) % 24, 45), fmtTime(h, 45));
+  if (everyday && m === 30) c.push(fmtTime(h, 45), fmtTime(h, 15));
+  // moins dix (6 h 50) ↔ 7 h 10
+  if (everyday && m >= 35 && m !== 45) c.push(fmtTime((h + 1) % 24, 60 - m));
+  for (const mm of soundAlikes(m, 0, 59).slice(0, 3)) c.push(fmtTime(h, mm));
+  for (const hh of soundAlikes(h, 0, 23).slice(0, 2)) c.push(fmtTime(hh, m));
+  return withChoices(rng, item, answer, pickWrong(rng, c, answer, equal), 'Choisissez l’heure entendue');
+}
+
+// Month names that are easy to mix up when heard.
+const MONTH_ALIKE: Record<number, number[]> = { 2: [4], 4: [2], 5: [6], 6: [5], 0: [5], 8: [9, 10], 9: [10], 10: [9], 11: [10] };
+
+function dateChoices(rng: Rng, item: NumberItem): NumberItem {
+  const m = item.display.match(/^(\d+)(?:er)? (\S+)(?: (\d{4}))?$/)!;
+  const day = Number(m[1]);
+  const month = MONTHS.indexOf(m[2]);
+  const year = m[3] ? Number(m[3]) : null;
+  const label = (d: number, mo: number, y: number | null) => `${d === 1 ? '1er' : d} ${MONTHS[mo]}${y ? ` ${y}` : ''}`;
+  // Only real dates: « 31 juin » would give the answer away.
+  const months = [...(MONTH_ALIKE[month] ?? []), (month + 1) % 12, (month + 11) % 12, (month + 2) % 12, (month + 10) % 12].filter(
+    (mo) => mo !== month && day <= DAYS_IN_MONTH[mo],
+  );
+  const days = soundAlikes(day, 1, 28);
+  const c: string[] = [];
+  const years = year ? soundAlikes(year, 1900, 2099) : [];
+  if (year) {
+    // Mix what changes so no single part gives the answer away.
+    c.push(label(days[0], month, year), label(day, month, years[0]), label(day, months[0], year));
+    c.push(label(days[1], month, years[0]), label(day, months[0], years[1]));
+  } else {
+    c.push(label(days[0], month, null), label(day, months[0], null), label(days[1], month, null), label(days[0], months[0], null));
+  }
+  return withChoices(rng, item, item.display, pickWrong(rng, c, item.display), 'Choisissez la date entendue');
+}
+
+function priceChoices(rng: Rng, item: NumberItem): NumberItem {
+  const m = item.display.replace(/ (?=\d)/g, '').match(/^(\d+)(?:,(\d{2}))? €$/)!;
+  const euros = Number(m[1]);
+  const cents = m[2] ? Number(m[2]) : 0;
+  const label = (e: number, ct: number) => `${groupDigits(e)}${ct ? `,${String(ct).padStart(2, '0')}` : ''} €`;
+  const c: string[] = [];
+  const es = soundAlikes(euros, 1, 9999);
+  const cs = cents ? soundAlikes(cents, 1, 99) : [];
+  if (cents) c.push(label(es[0], cents), label(euros, cs[0]), label(euros, cs[1]), label(es[1], cents), label(es[0], cs[0]));
+  else c.push(...es.slice(0, 5).map((e) => label(e, 0)));
+  return withChoices(rng, item, item.display, pickWrong(rng, c, item.display), 'Choisissez le prix entendu');
+}
+
+function percentChoices(rng: Rng, item: NumberItem): NumberItem {
+  const m = item.display.match(/^(\d+)(?:,(\d))? %$/)!;
+  const whole = Number(m[1]);
+  const tenth = m[2] ? Number(m[2]) : 0;
+  const label = (w: number, t: number) => `${w}${t ? `,${t}` : ''} %`;
+  const c: string[] = [];
+  const ws = soundAlikes(whole, 1, 100);
+  if (tenth) c.push(label(ws[0], tenth), label(whole, tenth === 6 ? 2 : tenth === 2 ? 6 : tenth === 9 ? 8 : tenth + 1), label(ws[1], tenth), label(ws[0], 0));
+  else c.push(...ws.slice(0, 5).map((w) => label(w, 0)));
+  return withChoices(rng, item, item.display, pickWrong(rng, c, item.display), 'Choisissez le pourcentage entendu');
+}
+
+function temperatureChoices(rng: Rng, item: NumberItem): NumberItem {
+  const t = Number(item.display.replace(' °C', ''));
+  const sign = t < 0 ? -1 : 1;
+  const label = (x: number) => `${x} °C`;
+  const alikes = soundAlikes(Math.abs(t), 0, 45).map((x) => sign * x);
+  // moins / plus: the sign is easy to miss
+  const c = [label(alikes[0]), ...(t !== 0 ? [label(-t)] : []), ...alikes.slice(1, 5).map(label)];
+  return withChoices(rng, item, item.display, pickWrong(rng, c, item.display), 'Choisissez la température entendue');
+}
+
+export function asChoice(item: NumberItem, rng: Rng = Math.random): NumberItem {
+  switch (item.category) {
+    case 'time':
+      return timeChoices(rng, item);
+    case 'date':
+      return dateChoices(rng, item);
+    case 'price':
+      return priceChoices(rng, item);
+    case 'percent':
+      return percentChoices(rng, item);
+    case 'temperature':
+      return temperatureChoices(rng, item);
+    default:
+      return item;
   }
 }

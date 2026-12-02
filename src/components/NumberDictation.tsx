@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { markActive } from '../lib/activity';
 import { getNumberHistory, logNumberAnswer } from '../lib/db';
-import { drillState, PHASE1_DAYS, pickCategory, scoreFor, SERIES, type DrillState, type NumberAnswer } from '../lib/numberDrill';
+import { answerTiming, drillState, PHASE1_DAYS, pickCategory, scoreFor, SERIES, type DrillState, type NumberAnswer } from '../lib/numberDrill';
 import { CATEGORIES, CATEGORY_BY_ID, makeItem, MAX_TIER, TIER_RATE, type CategoryId, type NumberItem } from '../lib/numbers';
 import { speak } from '../lib/speech';
 import { useStudyTimer } from '../lib/useStudyTimer';
@@ -12,13 +12,14 @@ import { makeStyles, useTheme } from '../theme/ThemeProvider';
 import { outcomeColor, ResultBanner } from './ResultBanner';
 import { Bar, Body, Button, Card, H2, Label, Row, Screen } from './ui';
 
-type Checked = { score: number; typed: string; gaveUp: boolean; levelUp: number | null };
+type Checked = { score: number; typed: string; gaveUp: boolean; levelUp: number | null; replayed: boolean };
 
 const tierLabel = (tier: number) => `niveau ${tier + 1}/${MAX_TIER + 1}`;
 
 // Number dictation: the voice reads a number (alone, as a price, a time, a date…) and you type it.
 // What comes up adapts to your results per category; see lib/numberDrill.ts.
-export function NumberDictation({ header }: { header?: ReactNode }) {
+// `only`: always ask this category (used by the fold check to reach the multiple-choice layout).
+export function NumberDictation({ header, only, onlyTier }: { header?: ReactNode; only?: CategoryId; onlyTier?: number }) {
   const db = useSQLiteContext();
   const t = useTheme();
   const styles = useStyles();
@@ -33,7 +34,10 @@ export function NumberDictation({ header }: { header?: ReactNode }) {
   const [speaking, setSpeaking] = useState(false);
   const replays = useRef(0);
   const audioEnd = useRef<number | null>(null);
+  const firstKey = useRef<number | null>(null); // when the first key of the answer was typed
   const lastCats = useRef<CategoryId[]>([]);
+  const playId = useRef(0); // the current playback; callbacks from an older one are ignored
+  const slowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     getNumberHistory(db).then((h) => {
@@ -43,49 +47,65 @@ export function NumberDictation({ header }: { header?: ReactNode }) {
       next(s);
     });
     return () => {
+      if (slowTimer.current) clearTimeout(slowTimer.current);
       Speech.stop();
     };
   }, [db]);
 
   function play(it: NumberItem, rate = TIER_RATE[it.tier]) {
     Speech.stop();
+    const id = ++playId.current;
     setSpeaking(true);
     speak(it.spoken, {
       rate,
       onDone: () => {
+        if (id !== playId.current) return;
         audioEnd.current = Date.now();
         setSpeaking(false);
       },
-      onStopped: () => setSpeaking(false),
+      onStopped: () => {
+        if (id === playId.current) setSpeaking(false);
+      },
     });
   }
 
   function next(s: DrillState) {
-    const category = pickCategory(s, Math.random, lastCats.current);
+    if (slowTimer.current) clearTimeout(slowTimer.current);
+    slowTimer.current = null;
+    const category = only ?? pickCategory(s, Math.random, lastCats.current);
     lastCats.current = [...lastCats.current, category].slice(-3);
-    const it = makeItem(category, s.categories[category].tier);
+    const it = makeItem(category, onlyTier ?? s.categories[category].tier);
     setItem(it);
     setTyped('');
     setChecked(null);
     setCount((n) => n + 1);
     replays.current = 0;
     audioEnd.current = null;
+    firstKey.current = null;
     play(it);
   }
 
   function replay(slow = false) {
     if (!item) return;
-    replays.current++;
-    audioEnd.current = null;
+    // Once checked, listening again is free: it no longer changes the score or the message.
+    if (!checked) {
+      if (slowTimer.current) clearTimeout(slowTimer.current);
+      replays.current++;
+      audioEnd.current = null;
+      firstKey.current = null;
+    }
     play(item, slow ? Math.min(0.7, TIER_RATE[item.tier]) : TIER_RATE[item.tier]);
   }
 
-  async function check(gaveUp = false) {
+  // `picked`: the option tapped, for a multiple-choice item.
+  async function check(gaveUp = false, picked?: string) {
     if (!item || !history || !state || checked) return;
-    // Time to type, counted from the end of the audio; answering before it ends counts as fast.
-    const ms = audioEnd.current === null ? 0 : Date.now() - audioEnd.current;
-    const correct = !gaveUp && item.check(typed);
-    const score = scoreFor(correct, ms, replays.current, item);
+    const answer = picked ?? typed;
+    const now = Date.now();
+    const timing = answerTiming(audioEnd.current, firstKey.current, now);
+    const ms = timing.thinkMs + timing.typeMs;
+    const correct = !gaveUp && item.check(answer);
+    const score = scoreFor(correct, timing, replays.current, item);
     const before = state.categories[item.category].tier;
     const h = [...history, { category: item.category, score, at: Date.now() }];
     const after = drillState(h);
@@ -93,10 +113,10 @@ export function NumberDictation({ header }: { header?: ReactNode }) {
     setState(after);
     setSeriesScores((s) => [...s, score]);
     const tierNow = after.categories[item.category].tier;
-    setChecked({ score, typed, gaveUp, levelUp: tierNow > before ? tierNow : null });
-    logNumberAnswer(db, { category: item.category, tier: item.tier, score, expected: item.display, typed: gaveUp ? '' : typed, ms }).catch(() => {});
+    setChecked({ score, typed: answer, gaveUp, levelUp: tierNow > before ? tierNow : null, replayed: replays.current > 0 });
+    logNumberAnswer(db, { category: item.category, tier: item.tier, score, expected: item.display, typed: gaveUp ? '' : answer, ms }).catch(() => {});
     // Hear it again, slowly, while reading the answer. Wait for the result sound first.
-    if (score < 1) setTimeout(() => play(item, 0.7), 450);
+    if (score < 1) slowTimer.current = setTimeout(() => play(item, 0.7), 450);
   }
 
   function newSeries() {
@@ -119,6 +139,7 @@ export function NumberDictation({ header }: { header?: ReactNode }) {
       value={checked ? checked.typed : typed}
       onChangeText={(v) => {
         markActive();
+        if (firstKey.current === null && v) firstKey.current = Date.now();
         setTyped(v);
       }}
       editable={!checked}
@@ -134,7 +155,22 @@ export function NumberDictation({ header }: { header?: ReactNode }) {
   );
 
   // The field, check, the result and « Continuer » stay pinned at the bottom, above the keyboard.
-  const footer = !checked ? (
+  // Multiple choice: four options, tapping one checks it. Two per row, or one per row when a label is too long
+  // to fit half the width (« 21 septembre 2028 »).
+  const choices = item.choices;
+  const perRow = choices && choices.some((c) => c.length > 12) ? 1 : 2;
+  const footer = !checked && choices ? (
+    <>
+      {[0, 1, 2, 3].filter((i) => i % perRow === 0).map((i) => (
+        <Row key={i}>
+          {choices.slice(i, i + perRow).map((c) => (
+            <Button key={c} title={c} variant="outline" onPress={() => check(false, c)} />
+          ))}
+        </Row>
+      ))}
+      <Button title="Je ne sais pas" variant="outline" color={t.colors.muted} onPress={() => check(true)} />
+    </>
+  ) : !checked ? (
     <>
       {answerField}
       <Row>
@@ -149,7 +185,7 @@ export function NumberDictation({ header }: { header?: ReactNode }) {
       title={checked.score === 1 ? 'Exact !' : checked.score > 0 ? 'Juste' : checked.gaveUp ? 'À retenir' : 'Pas tout à fait'}
       detail={
         checked.score === 0.5
-          ? replays.current > 0
+          ? checked.replayed
             ? 'Après réécoute : compte pour moitié'
             : 'Un peu lent : compte pour moitié'
           : undefined
