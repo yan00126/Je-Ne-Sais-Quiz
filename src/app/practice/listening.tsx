@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { Storage } from 'expo-sqlite/kv-store';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -5,6 +6,7 @@ import { ComprehensionSession } from '../../components/ComprehensionSession';
 import { NumberDictation } from '../../components/NumberDictation';
 import { Button } from '../../components/ui';
 import { LISTENING } from '../../data/comprehension';
+import { CATEGORY_BY_ID, type CategoryId } from '../../lib/numbers';
 
 type Mode = 'documents' | 'numbers';
 const MODE_KEY = 'listeningMode';
@@ -19,8 +21,13 @@ function savedMode(): Mode {
 
 // Listening has two exercises: TCF-style documents with questions, and number dictation.
 // The screen opens on the one used last.
+// `?numbers=time` (or `time:2` for a tier) opens number dictation on one category (used by the fold check).
 export default function Listening() {
-  const [mode, setMode] = useState<Mode>(savedMode);
+  const { numbers } = useLocalSearchParams<{ numbers?: string }>();
+  const [cat, tier] = (numbers ?? '').split(':');
+  const only = CATEGORY_BY_ID.has(cat as CategoryId) ? (cat as CategoryId) : undefined;
+  const onlyTier = only && /^[0-2]$/.test(tier ?? '') ? Number(tier) : undefined;
+  const [mode, setMode] = useState<Mode>(() => (only ? 'numbers' : savedMode()));
 
   function choose(m: Mode) {
     setMode(m);
@@ -41,7 +48,7 @@ export default function Listening() {
   );
 
   return mode === 'numbers' ? (
-    <NumberDictation key="numbers" header={tabs} />
+    <NumberDictation key="numbers" header={tabs} only={only} onlyTier={onlyTier} />
   ) : (
     <ComprehensionSession key="documents" skill="listening" items={LISTENING} header={tabs} />
   );

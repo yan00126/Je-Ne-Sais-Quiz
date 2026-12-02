@@ -6,8 +6,11 @@ import {
   FLOOR,
   pickCategory,
   PROMOTE_MIN,
+  answerTiming,
+  CHOICE_MS,
   scoreFor,
-  slowAfterMs,
+  THINK_MS,
+  typeLimitMs,
   weightedAccuracy,
   weightOf,
   WINDOW,
@@ -30,11 +33,34 @@ test('recent answers count more', () => {
 
 test('right but slow counts as half', () => {
   const item = { display: '97' };
-  assert.equal(scoreFor(true, 1000, 0, item), 1);
-  assert.equal(scoreFor(true, slowAfterMs(item) + 1, 0, item), 0.5);
-  assert.equal(scoreFor(true, 1000, 1, item), 0.5); // replayed
-  assert.equal(scoreFor(false, 1000, 0, item), 0);
-  assert.ok(slowAfterMs({ display: '06 12 34 56 78' }) > slowAfterMs(item)); // longer answers get more time
+  const fast = { thinkMs: 1000, typeMs: 1500 };
+  assert.equal(scoreFor(true, fast, 0, item), 1);
+  assert.equal(scoreFor(true, { thinkMs: THINK_MS + 1, typeMs: 500 }, 0, item), 0.5); // long to start typing
+  assert.equal(scoreFor(true, { thinkMs: 500, typeMs: typeLimitMs(item) + 1 }, 0, item), 0.5); // long to type
+  assert.equal(scoreFor(true, fast, 1, item), 0.5); // replayed
+  assert.equal(scoreFor(false, fast, 0, item), 0);
+  assert.ok(typeLimitMs({ display: '06 12 34 56 78' }) > typeLimitMs(item)); // longer answers get more time
+});
+
+test('one listen and normal typing on a phone is full marks', () => {
+  // "80": audio ends at 0, a 3 s pause to think, two digits, a reach for « Vérifier » ~4 s later.
+  const t = answerTiming(10_000, 13_000, 17_000);
+  assert.deepEqual(t, { thinkMs: 3000, typeMs: 4000 });
+  assert.equal(scoreFor(true, t, 0, { display: '80' }), 1);
+  // A date in a sentence, 4 digits typed in 6 s after 2.5 s of thought.
+  assert.equal(scoreFor(true, answerTiming(0, 2500, 8500), 0, { display: '2028' }), 1);
+});
+
+test('multiple choice: time from the end of the audio to the tap', () => {
+  const item = { display: '18 h 45', choices: ['18 h 45', '19 h 15', '18 h 15', '8 h 45'] };
+  assert.equal(scoreFor(true, answerTiming(0, null, 6000), 0, item), 1);
+  assert.equal(scoreFor(true, answerTiming(0, null, CHOICE_MS + 1), 0, item), 0.5);
+});
+
+test('answer timing', () => {
+  assert.deepEqual(answerTiming(null, null, 5000), { thinkMs: 0, typeMs: 0 }); // audio still playing
+  assert.deepEqual(answerTiming(1000, 500, 3000), { thinkMs: 0, typeMs: 2000 }); // typed during the audio
+  assert.deepEqual(answerTiming(1000, null, 4000), { thinkMs: 3000, typeMs: 0 }); // nothing typed (gave up)
 });
 
 test('weight is (1 − accuracy) + floor', () => {
