@@ -33,7 +33,14 @@ export function todaysPlan(date: Date): Step[] {
   ];
 }
 
-// vocabLeft = cards still in today's review queue.
+// The day's fixed vocab task: of the cards set aside for today, how many are not reviewed yet.
+export type DailyVocab = { total: number; left: number };
+export function dailyVocabProgress(ids: readonly string[], reviewedToday: ReadonlySet<string>): DailyVocab {
+  return { total: ids.length, left: ids.filter((id) => !reviewedToday.has(id)).length };
+}
+
+// vocabLeft = cards of today's fixed vocab task not reviewed yet (not the live queue, which refills
+// during the day as cards in learning fall due again).
 export function stepProgress(step: Step, todayCounts: Partial<Record<StepId, number>>, vocabLeft: number) {
   if (step.id === 'vocab') return { done: vocabLeft === 0, label: vocabLeft === 0 ? 'terminé' : `${vocabLeft} carte(s) restante(s)` };
   const n = Math.min(todayCounts[step.id] ?? 0, step.target);

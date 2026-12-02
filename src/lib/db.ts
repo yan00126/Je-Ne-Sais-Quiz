@@ -1,8 +1,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { STARTER_VOCAB, type VocabItem } from '../data/vocab';
-import { newCardRow, type CardRow } from './srs';
+import { newCardRow, State, type CardRow } from './srs';
 import { currentLevel, type Attempt, type Level, type LevelState } from './level';
 import { dayKey, newWordsCutoff, wordTiers, type Session, type WordTiers } from './stats';
+import { dailyVocabProgress, type DailyVocab } from './plan';
 import type { NumberAnswer } from './numberDrill';
 import type { CategoryId } from './numbers';
 
@@ -162,6 +163,12 @@ function startOfToday() {
   return d.getTime();
 }
 
+function startOfTomorrow() {
+  const d = new Date();
+  d.setHours(24, 0, 0, 0);
+  return d.getTime();
+}
+
 const VOCAB_BY_ID = new Map(STARTER_VOCAB.map((v) => [v.id, v]));
 const DECK_ORDER = new Map(STARTER_VOCAB.map((v, i) => [v.id, i]));
 
@@ -216,12 +223,39 @@ export async function newCardsLeftToday(db: SQLiteDatabase) {
 // Cards to study now: everything due that has been seen before, plus today's allowance of new cards.
 export async function getStudyQueue(db: SQLiteDatabase): Promise<ReviewCard[]> {
   const now = Date.now();
-  const due = await db.getAllAsync<CardRow>('SELECT * FROM cards WHERE reps > 0 AND due <= ? ORDER BY due LIMIT 100', now);
+  // Review cards due any time today count as today's (a card reviewed yesterday at 18:00 is due at 18:00
+  // today), so they can be done in the morning. Cards in learning only come back at their due time.
+  const due = await db.getAllAsync<CardRow>(
+    'SELECT * FROM cards WHERE reps > 0 AND (due <= ? OR (state = ? AND due < ?)) ORDER BY due',
+    now, State.Review, startOfTomorrow(),
+  );
   const unseen = await db.getAllAsync<CardRow>('SELECT * FROM cards WHERE reps = 0');
   const fresh = unseen
     .sort((a, b) => newCardOrder(a.id) - newCardOrder(b.id) || a.id.localeCompare(b.id))
     .slice(0, await newCardsLeftToday(db));
   return withVocab(db, [...due, ...fresh]);
+}
+
+// Today's fixed vocab task. The first time the queue is read on a local day, the cards due then (all of
+// them, a backlog from missed days included, plus the day's new words and any card already reviewed
+// today) are saved as the day's set. The task is done
+// once each of them was reviewed today. Cards that fall due later (e.g. a wrong answer back after 10 min)
+// stay in the queue as extra practice but never undo the task. A new set is taken the next day.
+export async function getDailyVocab(db: SQLiteDatabase, queue?: readonly { id: string }[]): Promise<DailyVocab> {
+  const today = dayKey(Date.now());
+  const reviewed = await getItemsDoneToday(db, 'vocab');
+  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'daily_vocab'");
+  let ids: string[] | null = null;
+  try {
+    const saved = row ? (JSON.parse(row.value) as { day: string; ids: string[] }) : null;
+    if (saved?.day === today && Array.isArray(saved.ids)) ids = saved.ids;
+  } catch {}
+  if (!ids) {
+    const cards = queue ?? (await getStudyQueue(db));
+    ids = [...new Set([...cards.map((c) => c.id), ...reviewed])];
+    await db.runAsync("INSERT OR REPLACE INTO settings (key, value) VALUES ('daily_vocab', ?)", JSON.stringify({ day: today, ids }));
+  }
+  return dailyVocabProgress(ids, reviewed);
 }
 
 export async function saveReview(db: SQLiteDatabase, row: CardRow, wasNew: boolean) {

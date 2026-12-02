@@ -63,3 +63,11 @@ test('fresh rows win by id and stale due, review, and new cards are not retained
   assert.deepEqual(mergeStudyQueue([], [], now), []);
   assert.deepEqual(mergeStudyQueue([], [fresh], now), [fresh]);
 });
+
+test('a review card due later today can be done now, a learning card cannot', () => {
+  const now = 1_000;
+  const learning = { id: 'learning', due: now + 600_000, state: State.Learning };
+  const laterToday = { id: 'review', due: now + 8 * 3_600_000, state: State.Review };
+  assert.equal(studyQueue([learning, laterToday], now).card, laterToday);
+  assert.equal(studyQueue([learning], now).card, undefined);
+});

@@ -3,7 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { TodayBonbon, TodayCahier, TodayMetro, type TodayData } from '../../components/TodayViews';
 import { LISTENING } from '../../data/comprehension';
-import { getActiveDays, getLevelState, getStudyQueue, getTodayCounts } from '../../lib/db';
+import { getActiveDays, getDailyVocab, getLevelState, getTodayCounts } from '../../lib/db';
 import { stepProgress, todaysPlan } from '../../lib/plan';
 import { streak } from '../../lib/stats';
 import { useTheme } from '../../theme/ThemeProvider';
@@ -16,15 +16,21 @@ export default function Today() {
   useFocusEffect(
     useCallback(() => {
       (async () => {
-        const vocabLeft = (await getStudyQueue(db)).length;
+        const vocab = await getDailyVocab(db);
+        const vocabLeft = vocab.left;
         const counts = await getTodayCounts(db);
         const now = new Date();
         const plan = todaysPlan(now);
         const steps = plan.map((step) => {
           const p = stepProgress(step, counts, vocabLeft);
-          const n = step.id === 'vocab' ? (p.done ? 1 : 0) : Math.min(counts[step.id] ?? 0, step.target);
-          const count = step.id === 'vocab' ? `${vocabLeft} carte${vocabLeft > 1 ? 's' : ''}` : p.label;
-          return { step, done: p.done, label: p.label, count, n, target: step.id === 'vocab' ? 1 : step.target };
+          if (step.id === 'vocab') {
+            // The bar fills with the share of today's cards reviewed; nothing due today counts as done.
+            const target = Math.max(vocab.total, 1);
+            const n = vocab.total ? vocab.total - vocab.left : 1;
+            return { step, done: p.done, label: p.label, count: `${vocabLeft} carte${vocabLeft > 1 ? 's' : ''}`, n, target };
+          }
+          const n = Math.min(counts[step.id] ?? 0, step.target);
+          return { step, done: p.done, label: p.label, count: p.label, n, target: step.target };
         });
         const level = (await getLevelState(db, 'listening', LISTENING).catch(() => null))?.level ?? null;
         setData({
