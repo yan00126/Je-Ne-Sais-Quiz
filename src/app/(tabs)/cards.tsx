@@ -11,7 +11,8 @@ import { choiceOptions, makePool, type ChoiceOption } from '../../lib/distractor
 import { clozeReveal, exerciseFor, gradeAnswer, hint, makeCloze, maxHints, phraseKind, type ExerciseKind, type Verdict } from '../../lib/answer';
 import { buildTiles, checkOrder, type Tile } from '../../lib/wordOrder';
 import type { Outcome } from '../../lib/feedback';
-import { getStudyQueue, logAttempt, saveReview, type ReviewCard } from '../../lib/db';
+import { getDailyVocab, getStudyQueue, logAttempt, saveReview, type ReviewCard } from '../../lib/db';
+import type { DailyVocab } from '../../lib/plan';
 import { markActive } from '../../lib/activity';
 import { play } from '../../lib/audio';
 import { afterReview, mergeStudyQueue, studyQueue } from '../../lib/cardQueue';
@@ -38,10 +39,14 @@ export default function Cards() {
   useStudyTimer('vocab');
   const [queue, setQueue] = useState<ReviewCard[] | null>(null);
   const [reviewed, setReviewed] = useState(0);
+  // Today's fixed vocab task (see getDailyVocab). Null until loaded, or if it can't be read.
+  const [daily, setDaily] = useState<DailyVocab | null>(null);
   const [now, setNow] = useState(Date.now);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const grading = useRef(false);
+  const dailyLoads = useRef(0); // only the latest load of the daily task may set it
+
   // Web only, for the fold check: /cards?exercise=build&card=v087 shows that word (else the current card)
   // as a word-order question. The iPhone app ignores these.
   const params = useLocalSearchParams<{ exercise?: string; card?: string }>();
@@ -54,6 +59,9 @@ export default function Cards() {
       getStudyQueue(db).then((cards) => {
         const refreshedAt = Date.now();
         if (active) setQueue((previous) => mergeStudyQueue(previous ?? [], cards, refreshedAt));
+        // Takes today's set if this is the first look at the queue today, before any card is graded.
+        const load = ++dailyLoads.current;
+        getDailyVocab(db, cards).then((d) => { if (active && load === dailyLoads.current) setDaily(d); }).catch(() => {});
       }).catch(() => {
         if (active) setError('Impossible de charger les cartes. Réessayez en rouvrant cet onglet.');
       });
@@ -73,6 +81,7 @@ export default function Cards() {
       return (
         <Screen>
           <H1>Petite pause !</H1>
+          {daily?.left === 0 && <Body>Objectif du jour atteint !</Body>}
           <Body>Prochaine carte dans {Math.max(1, Math.ceil((nextDue - now) / 60_000))} min.</Body>
           <Body muted>Vos cartes en apprentissage reviendront à l’heure prévue. Vous pouvez pratiquer une autre compétence en attendant.</Body>
         </Screen>
@@ -98,6 +107,8 @@ export default function Cards() {
       await saveReview(db, next, card.reps === 0);
       await logAttempt(db, 'vocab', card.id, g === Rating.Again ? 0 : 1, 1);
       setReviewed((n) => n + 1);
+      const load = ++dailyLoads.current;
+      getDailyVocab(db).then((d) => { if (load === dailyLoads.current) setDaily(d); }).catch(() => {});
       setQueue((current) => current && afterReview(current, { ...card, ...next }));
       setNow(next.last_review ?? now);
     } catch {
@@ -115,7 +126,11 @@ export default function Cards() {
 
   return (
     <Screen fieldAtEnd>
-      <Body muted>{queue.length} {queue.length === 1 ? 'carte restante' : 'cartes restantes'}</Body>
+      <Body muted>
+        {daily?.left === 0
+          ? 'Objectif du jour atteint · cartes en plus'
+          : `${daily?.left ?? queue.length} ${(daily?.left ?? queue.length) === 1 ? 'carte restante' : 'cartes restantes'}`}
+      </Body>
       {error && <Body>{error}</Body>}
       {kind === 'flashcard' ? (
         <Flashcard key={key} card={card} onGrade={grade} saving={saving} />

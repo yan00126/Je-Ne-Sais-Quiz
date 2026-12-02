@@ -13,7 +13,8 @@ export function mergeStudyQueue<T extends QueuedCard>(previous: readonly T[], fr
 }
 
 export function studyQueue<T extends QueuedCard>(queue: readonly T[], now: number) {
-  const card = queue.find((item) => item.due <= now);
+  // A review card in the queue is due today (see getStudyQueue), so it can be done now.
+  const card = queue.find((item) => item.due <= now || item.state === State.Review);
   const nextDue = queue.length ? Math.min(...queue.map((item) => item.due)) : null;
   return { card, nextDue };
 }

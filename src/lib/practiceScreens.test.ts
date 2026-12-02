@@ -21,7 +21,7 @@ function screen(path: string, database: Record<string, Function> = {}) {
   const db = {
     pickNextItem: async (_db: object, _skill: string, items: unknown[]) => items[0],
     saveWriting: async () => {}, saveReview: async () => {}, logAttempt: async () => {},
-    getStudyQueue: async () => [], ...database,
+    getStudyQueue: async () => [], getDailyVocab: async () => ({ total: 1, left: 1 }), ...database,
   };
   const stateHook = (initial: any) => {
     const i = cursor++;
@@ -147,6 +147,12 @@ test('failed card saves release the guard and keep the card available to retry',
   await s.settle();
   assert.equal(saves, 2);
   assert.match(s.text(), /Prochaine carte dans/);
+});
+
+test('cards past the fixed daily task show as extra practice', async () => {
+  const s = screen(cardsPath, { getStudyQueue: async () => [card], getDailyVocab: async () => ({ total: 20, left: 0 }) });
+  await s.settle();
+  assert.match(s.text(), /Objectif du jour atteint · cartes en plus/);
 });
 
 test('empty card queues show a finished state and load failures are visible', async () => {
