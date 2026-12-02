@@ -12,7 +12,8 @@ import { clozeReveal, exerciseFor, gradeAnswer, hint, makeCloze, maxHints, phras
 import { matchItems, type MatchItem } from '../../lib/matching';
 import { buildTiles, checkOrder, type Tile } from '../../lib/wordOrder';
 import type { Outcome } from '../../lib/feedback';
-import { getSeenWordIds, getStudyQueue, logAttempt, saveReview, type ReviewCard } from '../../lib/db';
+import { getDailyVocab, getSeenWordIds, getStudyQueue, logAttempt, saveReview, type ReviewCard } from '../../lib/db';
+import type { DailyVocab } from '../../lib/plan';
 import { markActive } from '../../lib/activity';
 import { play } from '../../lib/audio';
 import { afterReview, mergeStudyQueue, studyQueue } from '../../lib/cardQueue';
@@ -32,11 +33,15 @@ export default function Cards() {
   useStudyTimer('vocab');
   const [queue, setQueue] = useState<ReviewCard[] | null>(null);
   const [reviewed, setReviewed] = useState(0);
+  // Today's fixed vocab task (see getDailyVocab). Null until loaded, or if it can't be read.
+  const [daily, setDaily] = useState<DailyVocab | null>(null);
   const [now, setNow] = useState(Date.now);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   const grading = useRef(false);
+  const dailyLoads = useRef(0); // only the latest load of the daily task may set it
+
   // Web only, for the fold check: /cards?exercise=build&card=v087 shows that word (else the current card)
   // as that kind of question (build, match, choice or clozeChoice). The iPhone app ignores these.
   const params = useLocalSearchParams<{ exercise?: string; card?: string }>();
@@ -52,6 +57,9 @@ export default function Cards() {
         if (!active) return;
         setSeen(ids);
         setQueue((previous) => mergeStudyQueue(previous ?? [], cards, refreshedAt));
+        // Takes today's set if this is the first look at the queue today, before any card is graded.
+        const load = ++dailyLoads.current;
+        getDailyVocab(db, cards).then((d) => { if (active && load === dailyLoads.current) setDaily(d); }).catch(() => {});
       }).catch(() => {
         if (active) setError('Impossible de charger les cartes. Réessayez en rouvrant cet onglet.');
       });
@@ -71,6 +79,7 @@ export default function Cards() {
       return (
         <Screen>
           <H1>Petite pause !</H1>
+          {daily?.left === 0 && <Body>Objectif du jour atteint !</Body>}
           <Body>Prochaine carte dans {Math.max(1, Math.ceil((nextDue - now) / 60_000))} min.</Body>
           <Body muted>Vos cartes en apprentissage reviendront à l’heure prévue. Vous pouvez pratiquer une autre compétence en attendant.</Body>
         </Screen>
@@ -98,6 +107,8 @@ export default function Cards() {
       await saveReview(db, next, card.reps === 0);
       await logAttempt(db, 'vocab', card.id, g === Rating.Again ? 0 : 1, hold ? 2 : 1);
       setReviewed((n) => n + 1);
+      const load = ++dailyLoads.current;
+      getDailyVocab(db).then((d) => { if (load === dailyLoads.current) setDaily(d); }).catch(() => {});
       // A wrong answer starts the word over with recognition questions (see exerciseFor).
       const history = { streak: g === Rating.Again ? 0 : hold ? card.streak : card.streak + 1, missed: card.missed || g === Rating.Again };
       setQueue((current) => current && afterReview(current, { ...card, ...next, ...history }));
@@ -117,7 +128,11 @@ export default function Cards() {
 
   return (
     <Screen fieldAtEnd>
-      <Body muted>{queue.length} {queue.length === 1 ? 'carte restante' : 'cartes restantes'}</Body>
+      <Body muted>
+        {daily?.left === 0
+          ? 'Objectif du jour atteint · cartes en plus'
+          : `${daily?.left ?? queue.length} ${(daily?.left ?? queue.length) === 1 ? 'carte restante' : 'cartes restantes'}`}
+      </Body>
       {error && <Body>{error}</Body>}
       {kind === 'choice' || kind === 'clozeChoice' ? (
         <ChoiceExercise key={key} card={card} cloze={kind === 'clozeChoice' ? cloze : null} isNew={card.reps === 0} onGrade={grade} saving={saving} />
