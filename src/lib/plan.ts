@@ -33,10 +33,22 @@ export function todaysPlan(date: Date): Step[] {
   ];
 }
 
-// The day's fixed vocab task: of the cards set aside for today, how many are not reviewed yet.
-export type DailyVocab = { total: number; left: number };
-export function dailyVocabProgress(ids: readonly string[], reviewedToday: ReadonlySet<string>): DailyVocab {
-  return { total: ids.length, left: ids.filter((id) => !reviewedToday.has(id)).length };
+// The day's fixed vocab task. A card of the set is finished once it was reviewed today and is out of its
+// learning steps: a new word, or one answered wrong, comes back after a few cards and must be answered
+// again. A finished card stays finished for the day (its next review is a day or more away), so once the
+// task is done it stays done. learning: cards of the deck in learning or relearning, with their due time.
+// waitUntil: when every card left is waiting for its learning step, the time the first one is back.
+export type DailyVocab = { total: number; left: number; waitUntil: number | null };
+export function dailyVocabProgress(
+  ids: readonly string[],
+  reviewedToday: ReadonlySet<string>,
+  learning: ReadonlyMap<string, number> = new Map(),
+  now = Date.now(),
+): DailyVocab {
+  const unreviewed = ids.filter((id) => !reviewedToday.has(id)).length;
+  const again = ids.filter((id) => reviewedToday.has(id) && learning.has(id)).map((id) => learning.get(id)!);
+  const waiting = unreviewed === 0 && again.length > 0 && again.every((due) => due > now);
+  return { total: ids.length, left: unreviewed + again.length, waitUntil: waiting ? Math.min(...again) : null };
 }
 
 // vocabLeft = cards of today's fixed vocab task not reviewed yet (not the live queue, which refills

@@ -8,6 +8,12 @@ import { stepProgress, todaysPlan } from '../../lib/plan';
 import { streak } from '../../lib/stats';
 import { useTheme } from '../../theme/ThemeProvider';
 
+// « 12h20 », the French way of writing a time of day.
+function backAt(ms: number) {
+  const d = new Date(ms);
+  return `${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 export default function Today() {
   const db = useSQLiteContext();
   const theme = useTheme();
@@ -27,7 +33,11 @@ export default function Today() {
             // The bar fills with the share of today's cards reviewed; nothing due today counts as done.
             const target = Math.max(vocab.total, 1);
             const n = vocab.total ? vocab.total - vocab.left : 1;
-            return { step, done: p.done, label: p.label, count: `${vocabLeft} carte${vocabLeft > 1 ? 's' : ''}`, n, target };
+            const count = `${vocabLeft} carte${vocabLeft > 1 ? 's' : ''}`;
+            if (vocab.waitUntil === null) return { step, done: p.done, label: p.label, count, n, target };
+            // Every card left waits for its second try (at most a minute): say when it is back.
+            const back = `Retour à ${backAt(vocab.waitUntil)}`;
+            return { step: { ...step, short: back }, done: p.done, label: `${p.label}, ${back.toLowerCase()}`, count, n, target };
           }
           const n = Math.min(counts[step.id] ?? 0, step.target);
           return { step, done: p.done, label: p.label, count: p.label, n, target: step.target };

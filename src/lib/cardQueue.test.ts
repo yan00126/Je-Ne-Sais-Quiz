@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterReview, mergeStudyQueue, studyQueue } from './cardQueue.ts';
+import { afterReview, CARDS_BETWEEN, mergeStudyQueue, studyQueue } from './cardQueue.ts';
 import { State } from 'ts-fsrs';
 
 test('learning cards wait until their exact due time while ready cards stay available', () => {
@@ -24,7 +24,7 @@ test('relearning cards are retained, review cards leave, and the input is not mu
   const queue = [old];
   const waiting = afterReview(queue, next);
   assert.deepEqual(queue, [old]);
-  assert.deepEqual(waiting, [next]);
+  assert.deepEqual(waiting, [{ ...next, gap: CARDS_BETWEEN }]);
   assert.deepEqual(afterReview(waiting, { ...next, state: State.Review }), []);
 });
 
@@ -70,4 +70,37 @@ test('a review card due later today can be done now, a learning card cannot', ()
   const laterToday = { id: 'review', due: now + 8 * 3_600_000, state: State.Review };
   assert.equal(studyQueue([learning, laterToday], now).card, laterToday);
   assert.equal(studyQueue([learning], now).card, undefined);
+});
+
+test('a new word comes back after three other cards, without waiting for its due time', () => {
+  const now = 0;
+  const later = now + 60_000;
+  const cards = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, due: now, state: State.New }));
+  let queue = afterReview(cards, { ...cards[0], due: later, state: State.Learning });
+  const order: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const card = studyQueue(queue, now).card!;
+    order.push(card.id);
+    queue = afterReview(queue, { ...card, state: State.Review });
+  }
+  assert.deepEqual(order, ['b', 'c', 'd', 'a']);
+  // With nothing else left, a card in learning waits for its due time (1 minute).
+  const alone = afterReview([], { id: 'x', due: later, state: State.Relearning });
+  assert.equal(studyQueue(alone, now).card, undefined);
+  assert.equal(studyQueue(alone, later).card?.id, 'x');
+});
+
+test('refocusing keeps the cards-between count of a card still in learning', () => {
+  const pending = { id: 'p', due: 60_000, state: State.Learning, gap: 1 };
+  assert.deepEqual(mergeStudyQueue([pending], [{ id: 'p', due: 60_000, state: State.Learning }], 0), [pending]);
+  // Reviewed elsewhere since (new due time): the fresh row wins.
+  assert.deepEqual(mergeStudyQueue([pending], [{ id: 'p', due: 90_000, state: State.Learning }], 0), [{ id: 'p', due: 90_000, state: State.Learning }]);
+});
+
+test('the 1-minute due time does not cut in before the three cards between', () => {
+  const later = 60_000;
+  const cards = ['b', 'c', 'd'].map((id) => ({ id, due: 0, state: State.New }));
+  const queue = afterReview(cards, { id: 'a', due: later, state: State.Learning });
+  // A minute later, with other cards still to do, they come first.
+  assert.equal(studyQueue(queue, later + 1).card?.id, 'b');
 });

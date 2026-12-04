@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import * as plan from './plan.ts';
+import { State } from 'ts-fsrs';
 import * as stats from './stats.ts';
 
 test('weekly new words use local midnight six calendar days ago across DST', async () => {
@@ -62,7 +63,8 @@ function loadDb(clock: { now: number }) {
     exports, Date: Clock, JSON, Set, Array,
     require: (name: string) => {
       if (name === '../data/vocab') return { STARTER_VOCAB: [] };
-      if (name === './srs' || name === './level' || name === './answer') return {};
+      if (name === './srs') return { State };
+      if (name === './level' || name === './answer') return {};
       if (name === './stats') return stats;
       if (name === './plan') return plan;
       throw new Error(`Unexpected import: ${name}`);
@@ -79,24 +81,36 @@ test('the daily vocab task is fixed at the first look of the day and resets the 
     const db = loadDb(clock);
     let saved: string | null = null;
     let reviewed: string[] = [];
+    let learning: { id: string; due: number }[] = [];
     const fake = {
       getFirstAsync: async (sql: string) => (sql.includes('daily_vocab') ? (saved === null ? null : { value: saved }) : null),
-      getAllAsync: async (sql: string) => (sql.includes('DISTINCT item_id') ? reviewed.map((item_id) => ({ item_id })) : []),
+      getAllAsync: async (sql: string) =>
+        sql.includes('DISTINCT item_id') ? reviewed.map((item_id) => ({ item_id })) : sql.includes('state IN') ? learning : [],
       runAsync: async (sql: string, value: string) => { if (sql.includes('daily_vocab')) saved = value; },
     };
     // Morning: three cards due. The set is taken now.
-    assert.deepEqual(await db.getDailyVocab(fake, [{ id: 'a' }, { id: 'b' }, { id: 'c' }]), { total: 3, left: 3 });
+    assert.deepEqual({ ...(await db.getDailyVocab(fake, [{ id: 'a' }, { id: 'b' }, { id: 'c' }])) }, { total: 3, left: 3, waitUntil: null });
+    // All three seen within a few minutes, but a (a new word) is in its learning step for 10 more minutes:
+    // not done yet, and the tile can say when it is back.
     reviewed = ['a', 'b', 'c'];
-    // Ten minutes later a wrong answer (a) and another card (d) are due again: still done.
-    clock.now += 10 * 60_000;
-    assert.deepEqual(await db.getDailyVocab(fake, [{ id: 'a' }, { id: 'd' }]), { total: 3, left: 0 });
+    const back = clock.now + 10 * 60_000;
+    learning = [{ id: 'a', due: back }];
+    assert.deepEqual({ ...(await db.getDailyVocab(fake)) }, { total: 3, left: 1, waitUntil: back });
+    // a answered again and out of learning; another card (d) is due again: still done.
+    clock.now = back + 60_000;
+    learning = [{ id: 'd', due: clock.now }];
+    assert.deepEqual({ ...(await db.getDailyVocab(fake, [{ id: 'a' }, { id: 'd' }])) }, { total: 3, left: 0, waitUntil: null });
+    // Once done it stays done, even if a card of the set is somehow back in learning today.
+    learning = [{ id: 'b', due: clock.now + 60_000 }];
+    assert.deepEqual({ ...(await db.getDailyVocab(fake)) }, { total: 3, left: 0, waitUntil: null });
     // Next day: a new set from what is due then; yesterday's reviews don't count.
     clock.now = new Date(2026, 11, 3, 8).getTime();
     reviewed = [];
-    assert.deepEqual(await db.getDailyVocab(fake, [{ id: 'a' }, { id: 'd' }]), { total: 2, left: 2 });
+    learning = [];
+    assert.deepEqual({ ...(await db.getDailyVocab(fake, [{ id: 'a' }, { id: 'd' }])) }, { total: 2, left: 2, waitUntil: null });
     // A broken saved value is replaced rather than crashing.
     saved = '{oops';
-    assert.deepEqual(await db.getDailyVocab(fake, [{ id: 'x' }]), { total: 1, left: 1 });
+    assert.deepEqual({ ...(await db.getDailyVocab(fake, [{ id: 'x' }])) }, { total: 1, left: 1, waitUntil: null });
   } finally {
     if (previous === undefined) delete process.env.TZ;
     else process.env.TZ = previous;
