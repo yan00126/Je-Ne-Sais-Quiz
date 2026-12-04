@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { WRITING_TASKS } from '../data/prompts.ts';
 import * as answer from './answer.ts';
+import * as wordMistakes from './wordMistakes.ts';
 import * as queue from './cardQueue.ts';
 import * as plan from './plan.ts';
 import * as srs from './srs.ts';
@@ -21,7 +22,7 @@ function screen(path: string, database: Record<string, Function> = {}) {
   const db = {
     pickNextItem: async (_db: object, _skill: string, items: unknown[]) => items[0],
     saveWriting: async () => {}, saveReview: async () => {}, logAttempt: async () => {},
-    getStudyQueue: async () => [], getDailyVocab: async () => ({ total: 1, left: 1, waitUntil: null }), ...database,
+    getStudyQueue: async () => [], getSeenWordIds: async () => new Set(), getDailyVocab: async () => ({ total: 1, left: 1, waitUntil: null }), ...database,
   };
   const stateHook = (initial: any) => {
     const i = cursor++;
@@ -56,11 +57,13 @@ function screen(path: string, database: Record<string, Function> = {}) {
         case '../../data/vocab': return { STARTER_VOCAB: [], TOPICS: {} };
         case '../../lib/distractors': return { choiceOptions: () => [], makePool: () => ({}) };
         case '../../lib/wordOrder': return { buildTiles: () => [], checkOrder: () => false };
+        case '../../lib/matching': return { matchItems: () => ({ left: [], right: [] }) };
         case '../../lib/db': return db;
         case '../../lib/useStudyTimer': return { useStudyTimer() {} };
         case '../../lib/activity': return { markActive() {} };
         case '../../lib/audio': return { play() {} };
         case '../../lib/answer': return answer;
+        case '../../lib/wordMistakes': return wordMistakes;
         case '../../lib/cardQueue': return queue;
         case '../../lib/plan': return plan;
         case '../../lib/srs': return srs;
@@ -99,7 +102,7 @@ function screen(path: string, database: Record<string, Function> = {}) {
 
 const cardsPath = '../app/(tabs)/cards.tsx';
 const writingPath = '../app/practice/writing.tsx';
-const card = { ...srs.newCardRow('test', new Date(0)), fr: 'un logement', en: 'housing', example: 'Un logement.' };
+const card = { ...srs.newCardRow('test', new Date(0)), fr: 'un logement', en: 'housing', example: 'Un logement.', streak: 0, missed: false };
 const grading = (s: ReturnType<typeof screen>) => {
   const exercise = s.elements().find((e) => e.props.onGrade);
   assert.ok(exercise);

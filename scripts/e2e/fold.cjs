@@ -23,10 +23,19 @@ const SIZES = [
 // steps: { text | re | label, exact?, wait? } to tap (label = accessibility label), { fill } to type in the first text field.
 // expect: what must be fully visible: buttons by text (string = exact, RegExp, or { re, all: n } for at least n buttons that
 // must all show) or { label }, fields by { placeholder }.
+// The eight tiles of the matching question for the first new word (fixed by its seed, with no word met yet).
+const MATCH_V001 = ['un logiciel', 'un vêtement', 'un logement', 'un paiement', 'software', 'housing, accommodation', 'a piece of clothing', 'a payment'].map((label) => ({ label }));
 const SCENARIOS = [
   { id: 'today', route: '/', expect: [/^(C’est parti !|On continue !|Tout est fait, bravo !|Continuer →|Tout est fait !|Monter : .*|Voir les exercices)$/] },
-  { id: 'vocab', route: '/cards', expect: ['Afficher la réponse'] },
-  { id: 'vocab-revealed', route: '/cards', steps: [{ text: 'Afficher la réponse', exact: true }], expect: ['Bien', 'Facile'] },
+  // A new word comes first as a multiple-choice question: all four options and the button on the first screen.
+  { id: 'vocab', route: '/cards', expect: ['Je ne sais pas', { label: 'un logement' }, { label: 'un logiciel' }, { label: 'un paiement' }, { label: 'un vêtement' }] },
+  { id: 'vocab-answered', route: '/cards', steps: [{ label: 'un paiement', wait: 900 }], expect: ['Continuer'] },
+  // Fill-in-the-blank choice on the longest example sentence in the deck.
+  { id: 'vocab-cloze', route: '/cards?exercise=clozeChoice&card=v1474', expect: ['Je ne sais pas', 'handicap', 'anxiété', 'article', 'candidat'] },
+  // Matching: all eight tiles and the button, then the result once every pair is found.
+  { id: 'vocab-match', route: '/cards?exercise=match&card=v001', steps: [{ label: 'un logement' }], expect: ['Je ne sais pas', ...MATCH_V001] },
+  { id: 'vocab-match-all', route: '/cards?exercise=match&card=v001', steps: [['un logiciel', 'software'], ['un vêtement', 'a piece of clothing'], ['un paiement', 'a payment'], ['un logement', 'housing, accommodation']].flat().map((label) => ({ label })), expect: ['Continuer'] },
+  { id: 'vocab-match-done', route: '/cards?exercise=match&card=v001', steps: [{ text: 'Je ne sais pas', exact: true, wait: 900 }], expect: ['Continuer'] },
   // Word-order question on a long phrase: all tiles, and the buttons, on the first screen with half the words placed.
   { id: 'vocab-build', route: '/cards?exercise=build&card=v2381', steps: [{ label: 'il' }, { label: 'est' }], expect: ['Vérifier', 'Je ne sais pas', { label: 'important' }, { label: 'que' }] },
   { id: 'vocab-build-answered', route: '/cards?exercise=build&card=v087', steps: [{ label: 'd’une' }, { label: 'part' }, { label: 'd’autre' }, { label: 'part' }, { text: 'Vérifier', exact: true, wait: 900 }], expect: ['Continuer'] },
@@ -49,6 +58,13 @@ const SCENARIOS = [
   { id: 'shadowing-playing-b2', route: '/practice/shadowing', steps: [{ text: 'Par niveau', exact: true }, { text: 'Avancé', exact: true }, { re: '^Commencer · ', wait: 1500 }, { text: 'Voir la traduction', exact: true }], expect: [{ label: 'Pause' }, { label: 'Suivante' }, { label: 'Arrêter la série' }] },
   { id: 'shadowing-options', route: '/practice/shadowing', steps: [{ text: 'Par niveau', exact: true }, { label: 'Options de la série', wait: 900 }], expect: ['Longue', 'Masqué', 'OK'] },
   { id: 'dialogue-hints', route: '/practice/dialogue', steps: [{ re: 'Indice$' }, { re: 'Indice$' }], expect: ['● Répondre', /Indice$/] },
+  // Weak points and the way to the grammar cards on the first screen of « Mes erreurs ».
+  { id: 'mistakes', route: '/mistakes', expect: ['Ajouter aux cartes', 'Mes points faibles', 'Règles de grammaire'] },
+  { id: 'mistakes-keyboard', route: '/mistakes', keyboard: true, steps: [{ fill: 'un loyer' }], expect: [{ placeholder: 'Sens (anglais ou chinois)' }, 'Ajouter aux cartes'] },
+  { id: 'grammar', route: '/grammar', expect: [{ placeholder: 'Chercher : subjonctif, dont, depuis…' }, 'Le genre des noms'] },
+  { id: 'grammar-search-keyboard', route: '/grammar', keyboard: true, steps: [{ fill: 'subjonctif' }], expect: [{ placeholder: 'Chercher : subjonctif, dont, depuis…' }, 'Quand utiliser le subjonctif'] },
+  // A rule card opens in a bottom sheet: its close button and its pitfall show without a scroll.
+  { id: 'grammar-rule', route: '/grammar', steps: [{ text: 'Les phrases avec « si »', exact: true, wait: 900 }], expect: [{ label: 'Fermer' }, 'Erreur fréquente'] },
   { id: 'progress', route: '/progress', expect: [{ label: 'Réglages' }, /^(01 )?Mes erreurs/] },
   { id: 'progress-settings', route: '/progress', steps: [{ label: 'Réglages', wait: 900 }], expect: ['Style de l’appli', 'Voix française'] },
 ];

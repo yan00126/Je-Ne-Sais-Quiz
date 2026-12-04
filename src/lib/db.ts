@@ -1,10 +1,12 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { STARTER_VOCAB, type VocabItem } from '../data/vocab';
 import { newCardRow, State, type CardRow } from './srs';
+import { answerHistory, type Answer, type History } from './answer';
 import { currentLevel, type Attempt, type Level, type LevelState } from './level';
 import { dayKey, newWordsCutoff, wordTiers, type Session, type WordTiers } from './stats';
 import { dailyVocabProgress, type DailyVocab } from './plan';
 import type { NumberAnswer } from './numberDrill';
+import type { ErrorType, WordMistake } from './wordMistakes';
 import type { CategoryId } from './numbers';
 
 export const DB_NAME = 'jenesaisquiz.db';
@@ -15,7 +17,8 @@ export type Skill = 'vocab' | 'listening' | 'reading' | 'writing' | 'speaking';
 export type StepId = Skill | 'shadowing';
 export const SHADOWING_PREFIX = 'sh-';
 
-export type ReviewCard = CardRow & Pick<VocabItem, 'fr' | 'en' | 'example'>;
+// `streak` and `missed` come from the word's past answers and decide which exercise it gets (see exerciseFor).
+export type ReviewCard = CardRow & Pick<VocabItem, 'fr' | 'en' | 'example'> & History;
 
 // Runs on app start via SQLiteProvider's onInit. Bump user_version when adding a migration.
 export async function migrate(db: SQLiteDatabase) {
@@ -136,6 +139,33 @@ export async function migrate(db: SQLiteDatabase) {
       PRAGMA user_version = 6;
     `);
   }
+  if (user_version < 7) {
+    // Which exercise a word gets is worked out from its past answers (see answerHistory).
+    await db.execAsync(`
+      CREATE INDEX IF NOT EXISTS attempts_item ON attempts (skill, item_id);
+      PRAGMA user_version = 7;
+    `);
+  }
+  if (user_version < 8) {
+    // Wrong vocabulary answers with what was typed or picked, so the patterns behind them can be found
+    // (see src/lib/wordMistakes.ts). given: the text typed, or the option picked. confused_with: the id of
+    // the other word it was mixed up with. rule_id: the grammar card it points to (src/data/grammar).
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS word_mistakes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        card_id TEXT NOT NULL,
+        exercise TEXT NOT NULL,
+        expected TEXT NOT NULL,
+        given TEXT NOT NULL,
+        error_type TEXT NOT NULL,
+        confused_with TEXT,
+        rule_id TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS word_mistakes_created ON word_mistakes (created_at);
+      PRAGMA user_version = 8;
+    `);
+  }
   await seedCards(db);
 }
 
@@ -180,9 +210,23 @@ export function newCardOrder(id: string) {
 async function withVocab(db: SQLiteDatabase, rows: CardRow[]): Promise<ReviewCard[]> {
   const custom = await db.getAllAsync<VocabItem>('SELECT * FROM custom_vocab');
   const byId = new Map([...VOCAB_BY_ID, ...custom.map((v) => [v.id, v] as const)]);
+  // Past answers of the words in the queue only (new words have none), read through the attempts index.
+  const scores = new Map<string, Answer[]>();
+  const seenIds = rows.filter((r) => r.reps > 0).map((r) => r.id);
+  if (seenIds.length) {
+    const answers = await db.getAllAsync<Answer & { item_id: string }>(
+      `SELECT item_id, score, total FROM attempts WHERE skill = 'vocab' AND item_id IN (${seenIds.map(() => '?').join(',')}) ORDER BY created_at, id`,
+      ...seenIds,
+    );
+    for (const a of answers) {
+      const list = scores.get(a.item_id);
+      if (list) list.push(a);
+      else scores.set(a.item_id, [a]);
+    }
+  }
   return rows.flatMap((r) => {
     const v = byId.get(r.id);
-    return v ? [{ ...r, fr: v.fr, en: v.en, example: v.example }] : [];
+    return v ? [{ ...r, fr: v.fr, en: v.en, example: v.example, ...answerHistory(scores.get(r.id) ?? []) }] : [];
   });
 }
 
@@ -215,6 +259,31 @@ export async function markMistakeReviewed(db: SQLiteDatabase, id: number) {
   await db.runAsync('UPDATE mistakes SET reviewed_at = ? WHERE id = ?', Date.now(), id);
 }
 
+export type WordMistakeInput = {
+  cardId: string;
+  exercise: string;
+  expected: string;
+  given: string;
+  type: ErrorType;
+  confusedWith: string | null;
+  ruleId: string | null;
+};
+
+export async function logWordMistake(db: SQLiteDatabase, m: WordMistakeInput) {
+  await db.runAsync(
+    'INSERT INTO word_mistakes (card_id, exercise, expected, given, error_type, confused_with, rule_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    m.cardId, m.exercise, m.expected, m.given, m.type, m.confusedWith, m.ruleId, Date.now(),
+  );
+}
+
+// Wrong vocabulary answers from the last `days` days, newest first.
+export async function getWordMistakes(db: SQLiteDatabase, days = 30): Promise<WordMistake[]> {
+  return db.getAllAsync<WordMistake>(
+    'SELECT card_id, error_type, confused_with, rule_id, created_at FROM word_mistakes WHERE created_at >= ? ORDER BY created_at DESC',
+    Date.now() - days * 86_400_000,
+  );
+}
+
 export async function newCardsLeftToday(db: SQLiteDatabase) {
   const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM cards WHERE introduced_at >= ?', startOfToday());
   return Math.max(0, NEW_CARDS_PER_DAY - (row?.n ?? 0));
@@ -236,6 +305,12 @@ export async function getStudyQueue(db: SQLiteDatabase): Promise<ReviewCard[]> {
     .sort((a, b) => newCardOrder(a.id) - newCardOrder(b.id) || a.id.localeCompare(b.id))
     .slice(0, await newCardsLeftToday(db));
   return withVocab(db, [...due, ...fresh]);
+}
+
+// Words already met, for the other pairs of a matching question.
+export async function getSeenWordIds(db: SQLiteDatabase): Promise<Set<string>> {
+  const rows = await db.getAllAsync<{ id: string }>('SELECT id FROM cards WHERE reps > 0');
+  return new Set(rows.map((r) => r.id));
 }
 
 // Today's fixed vocab task. The first time the queue is read on a local day, the cards due then (all of
