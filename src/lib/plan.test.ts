@@ -64,8 +64,19 @@ test('writing and speaking alternate across month ends and DST changes', () => {
 
 test('the daily vocab task counts only its fixed set, so cards falling due again do not undo it', () => {
   const ids = ['v1', 'v2', 'v3'];
-  assert.deepEqual(dailyVocabProgress(ids, new Set(['v1'])), { total: 3, left: 2 });
-  // v1, v2, v3 reviewed; v9 (not in the set) and v1 again are just extra practice.
-  assert.deepEqual(dailyVocabProgress(ids, new Set(['v1', 'v2', 'v3', 'v9'])), { total: 3, left: 0 });
-  assert.deepEqual(dailyVocabProgress([], new Set()), { total: 0, left: 0 });
+  assert.deepEqual(dailyVocabProgress(ids, new Set(['v1']), new Map(), 0), { total: 3, left: 2, waitUntil: null });
+  // v1, v2, v3 reviewed and out of learning; v9 (not in the set) is just extra practice.
+  assert.deepEqual(dailyVocabProgress(ids, new Set(['v1', 'v2', 'v3', 'v9']), new Map([['v9', 5]]), 0), { total: 3, left: 0, waitUntil: null });
+  assert.deepEqual(dailyVocabProgress([], new Set(), new Map(), 0), { total: 0, left: 0, waitUntil: null });
+});
+
+test('a word seen once but still in its learning step must come back before the task is done', () => {
+  const ids = ['v1', 'v2'];
+  const all = new Set(ids);
+  // v1 back at 600, v2 at 900: both waiting, the first one is back at 600.
+  assert.deepEqual(dailyVocabProgress(ids, all, new Map([['v1', 600], ['v2', 900]]), 0), { total: 2, left: 2, waitUntil: 600 });
+  // At 600 v1 can be done now, so nothing to wait for.
+  assert.deepEqual(dailyVocabProgress(ids, all, new Map([['v1', 600], ['v2', 900]]), 600), { total: 2, left: 2, waitUntil: null });
+  // While a card is still unseen there is no wait either.
+  assert.deepEqual(dailyVocabProgress(ids, new Set(['v1']), new Map([['v1', 600]]), 0), { total: 2, left: 2, waitUntil: null });
 });

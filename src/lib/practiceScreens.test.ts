@@ -21,7 +21,7 @@ function screen(path: string, database: Record<string, Function> = {}) {
   const db = {
     pickNextItem: async (_db: object, _skill: string, items: unknown[]) => items[0],
     saveWriting: async () => {}, saveReview: async () => {}, logAttempt: async () => {},
-    getStudyQueue: async () => [], getDailyVocab: async () => ({ total: 1, left: 1 }), ...database,
+    getStudyQueue: async () => [], getDailyVocab: async () => ({ total: 1, left: 1, waitUntil: null }), ...database,
   };
   const stateHook = (initial: any) => {
     const i = cursor++;
@@ -150,7 +150,7 @@ test('failed card saves release the guard and keep the card available to retry',
 });
 
 test('cards past the fixed daily task show as extra practice', async () => {
-  const s = screen(cardsPath, { getStudyQueue: async () => [card], getDailyVocab: async () => ({ total: 20, left: 0 }) });
+  const s = screen(cardsPath, { getStudyQueue: async () => [card], getDailyVocab: async () => ({ total: 20, left: 0, waitUntil: null }) });
   await s.settle();
   assert.match(s.text(), /Objectif du jour atteint · cartes en plus/);
 });
