@@ -18,7 +18,10 @@ export type CardRow = {
   last_review: number | null;
 };
 
-const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: true });
+// Short learning steps: a new word (two steps) or a wrong answer (one step) comes back within a minute,
+// or sooner, after a few other cards (CARDS_BETWEEN in cardQueue.ts), instead of FSRS's default 10 min,
+// which made you wait or skip the second try when the day's cards took less than 10 minutes.
+const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: true, learning_steps: ['1m', '1m'], relearning_steps: ['1m'] });
 
 export function newCardRow(id: string, now: Date): CardRow {
   return toRow(id, createEmptyCard(now));

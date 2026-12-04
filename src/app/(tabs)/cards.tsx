@@ -82,6 +82,11 @@ export default function Cards() {
         <Screen>
           <H1>Petite pause !</H1>
           {daily?.left === 0 && <Body>Objectif du jour atteint !</Body>}
+          {!!daily?.left && (
+            <Body>
+              Encore {daily.left} {daily.left === 1 ? 'carte' : 'cartes'} à revoir une fois pour terminer l’objectif du jour.
+            </Body>
+          )}
           <Body>Prochaine carte dans {Math.max(1, Math.ceil((nextDue - now) / 60_000))} min.</Body>
           <Body muted>Vos cartes en apprentissage reviendront à l’heure prévue. Vous pouvez pratiquer une autre compétence en attendant.</Body>
         </Screen>

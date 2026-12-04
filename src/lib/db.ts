@@ -8,7 +8,7 @@ import type { NumberAnswer } from './numberDrill';
 import type { CategoryId } from './numbers';
 
 export const DB_NAME = 'jenesaisquiz.db';
-export const NEW_CARDS_PER_DAY = 15;
+export const NEW_CARDS_PER_DAY = 25;
 
 export type Skill = 'vocab' | 'listening' | 'reading' | 'writing' | 'speaking';
 // A step of the daily plan. Shadowing is a speaking exercise with its own daily step.
@@ -224,10 +224,12 @@ export async function newCardsLeftToday(db: SQLiteDatabase) {
 export async function getStudyQueue(db: SQLiteDatabase): Promise<ReviewCard[]> {
   const now = Date.now();
   // Review cards due any time today count as today's (a card reviewed yesterday at 18:00 is due at 18:00
-  // today), so they can be done in the morning. Cards in learning only come back at their due time.
+  // today), so they can be done in the morning. Cards in learning steps are always listed, even before
+  // they are due, so the Cards tab can count down to them (studyQueue only shows them at their due time)
+  // instead of saying « C'est tout » after the app was closed and opened again.
   const due = await db.getAllAsync<CardRow>(
-    'SELECT * FROM cards WHERE reps > 0 AND (due <= ? OR (state = ? AND due < ?)) ORDER BY due',
-    now, State.Review, startOfTomorrow(),
+    'SELECT * FROM cards WHERE reps > 0 AND (due <= ? OR (state = ? AND due < ?) OR state IN (?, ?)) ORDER BY due',
+    now, State.Review, startOfTomorrow(), State.Learning, State.Relearning,
   );
   const unseen = await db.getAllAsync<CardRow>('SELECT * FROM cards WHERE reps = 0');
   const fresh = unseen
@@ -238,24 +240,38 @@ export async function getStudyQueue(db: SQLiteDatabase): Promise<ReviewCard[]> {
 
 // Today's fixed vocab task. The first time the queue is read on a local day, the cards due then (all of
 // them, a backlog from missed days included, plus the day's new words and any card already reviewed
-// today) are saved as the day's set. The task is done
-// once each of them was reviewed today. Cards that fall due later (e.g. a wrong answer back after 10 min)
-// stay in the queue as extra practice but never undo the task. A new set is taken the next day.
+// today) are saved as the day's set; a new set is taken the next day. The task is done once each card of
+// the set was reviewed today and is out of its learning steps (a new word or a wrong answer comes back
+// after a few cards, see dailyVocabProgress). Once done it is saved as done, so it stays done for the
+// day. Cards outside the set (due later, or seen again for practice) are extra practice.
 export async function getDailyVocab(db: SQLiteDatabase, queue?: readonly { id: string }[]): Promise<DailyVocab> {
   const today = dayKey(Date.now());
   const reviewed = await getItemsDoneToday(db, 'vocab');
   const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'daily_vocab'");
   let ids: string[] | null = null;
+  let done = false;
   try {
-    const saved = row ? (JSON.parse(row.value) as { day: string; ids: string[] }) : null;
-    if (saved?.day === today && Array.isArray(saved.ids)) ids = saved.ids;
+    const saved = row ? (JSON.parse(row.value) as { day: string; ids: string[]; done?: boolean }) : null;
+    if (saved?.day === today && Array.isArray(saved.ids)) {
+      ids = saved.ids;
+      done = saved.done === true;
+    }
   } catch {}
+  const save = (value: { day: string; ids: string[]; done?: boolean }) =>
+    db.runAsync("INSERT OR REPLACE INTO settings (key, value) VALUES ('daily_vocab', ?)", JSON.stringify(value));
   if (!ids) {
     const cards = queue ?? (await getStudyQueue(db));
     ids = [...new Set([...cards.map((c) => c.id), ...reviewed])];
-    await db.runAsync("INSERT OR REPLACE INTO settings (key, value) VALUES ('daily_vocab', ?)", JSON.stringify({ day: today, ids }));
+    await save({ day: today, ids });
   }
-  return dailyVocabProgress(ids, reviewed);
+  if (done) return { total: ids.length, left: 0, waitUntil: null };
+  // Cards still in their learning steps must be answered once more before they count.
+  const learning = await db.getAllAsync<{ id: string; due: number }>(
+    'SELECT id, due FROM cards WHERE state IN (?, ?)', State.Learning, State.Relearning,
+  );
+  const progress = dailyVocabProgress(ids, reviewed, new Map(learning.map((c) => [c.id, c.due])), Date.now());
+  if (progress.left === 0) await save({ day: today, ids, done: true });
+  return progress;
 }
 
 export async function saveReview(db: SQLiteDatabase, row: CardRow, wasNew: boolean) {
