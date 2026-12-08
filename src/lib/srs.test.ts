@@ -27,3 +27,16 @@ test('forgetting a review card counts a lapse', () => {
   assert.equal(row.lapses, 1);
   assert.equal(row.state, State.Relearning);
 });
+
+test('a word answered wrong stays in the session for its four recognition questions', () => {
+  let row = review(newCardRow('v001', now), Rating.Easy, now);
+  let t = new Date(row.due);
+  row = review(row, Rating.Again, t);
+  for (let i = 0; i < 3; i++) {
+    row = review(row, Rating.Good, t);
+    assert.equal(row.state, State.Relearning, `step ${i + 1}`);
+    assert.ok(row.due - t.getTime() <= 60_000);
+  }
+  row = review(row, Rating.Good, t);
+  assert.equal(row.state, State.Review);
+});

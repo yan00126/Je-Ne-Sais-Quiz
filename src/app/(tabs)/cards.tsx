@@ -8,23 +8,23 @@ import { Body, Button, Card, Footer, H1, Screen, shade, tap, textColor, tint } f
 import { REAL_EXAMPLES, WORD_AUDIO, type Recording } from '../../data/recordings';
 import { STARTER_VOCAB, TOPICS } from '../../data/vocab';
 import { choiceOptions, makePool, type ChoiceOption } from '../../lib/distractors';
-import { clozeReveal, exerciseFor, gradeAnswer, hint, makeCloze, maxHints, phraseKind, type ExerciseKind, type Verdict } from '../../lib/answer';
+import { answerHistory, articleCheck, clozeReveal, exerciseFor, recognitionSteps, gradeAnswer, hint, KNOWN, makeCloze, maxHints, phraseKind, type ExerciseKind, type Verdict } from '../../lib/answer';
 import { matchItems, type MatchItem } from '../../lib/matching';
 import { buildTiles, checkOrder, type Tile } from '../../lib/wordOrder';
 import type { Outcome } from '../../lib/feedback';
-import { getDailyVocab, getSeenWordIds, getStudyQueue, logAttempt, logWordMistake, saveReview, type ReviewCard } from '../../lib/db';
+import { addToDailyVocab, getDailyVocab, getSeenWordIds, getStudyQueue, logAttempt, logWordMistake, newWordLimit, NEW_CARDS_PER_DAY, saveReview, type NewWordLimit, type ReviewCard } from '../../lib/db';
 import type { DailyVocab } from '../../lib/plan';
 import { classifyAnswer, classifyMiss, type Miss } from '../../lib/wordMistakes';
 import { markActive } from '../../lib/activity';
 import { play } from '../../lib/audio';
 import { afterReview, mergeStudyQueue, studyQueue } from '../../lib/cardQueue';
-import { Rating, review, type Grade } from '../../lib/srs';
+import { Rating, review, State, type Grade } from '../../lib/srs';
 import { useStudyTimer } from '../../lib/useStudyTimer';
 import { makeStyles, useTheme } from '../../theme/ThemeProvider';
 
 // Where wrong answers for multiple-choice questions come from: the whole deck, grouped by theme.
 const POOL = makePool(STARTER_VOCAB, TOPICS);
-const PREVIEWS: ExerciseKind[] = ['build', 'match', 'choice', 'clozeChoice'];
+const PREVIEWS: ExerciseKind[] = ['build', 'match', 'choice', 'clozeChoice', 'listen'];
 
 // The word itself, in a human voice when Lingua Libre has a recording of it.
 const sayWord = (card: ReviewCard) => play(card.fr, WORD_AUDIO[card.id]?.url);
@@ -40,6 +40,8 @@ export default function Cards() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  // Today's new-word allowance, to say when a pile of reviews made it smaller.
+  const [newWords, setNewWords] = useState<NewWordLimit | null>(null);
   const grading = useRef(false);
   // The wrong answer given for the card on screen, saved once its review is saved (see miss and grade).
   const pendingMiss = useRef<Miss | null>(null);
@@ -59,6 +61,7 @@ export default function Cards() {
         const refreshedAt = Date.now();
         if (!active) return;
         setSeen(ids);
+        newWordLimit(db).then((n) => { if (active) setNewWords(n); }).catch(() => {});
         setQueue((previous) => mergeStudyQueue(previous ?? [], cards, refreshedAt));
         // Takes today's set if this is the first look at the queue today, before any card is graded.
         const load = ++dailyLoads.current;
@@ -105,15 +108,33 @@ export default function Cards() {
 
   // `hold`: right, but not proof the word is known (matched by elimination). It is saved as a part score,
   // so the word stays at the same step instead of moving on to harder questions.
-  async function grade(g: Grade, hold = false) {
+  // `known`: « Je connais ce mot » on a new word. It is graded "Easy", so it comes back in about nine days,
+  // straight to typing (KNOWN skips the recognition questions), and the next new word takes its place
+  // in today's task, so the day still has its full share of words to learn.
+  async function grade(g: Grade, hold = false, known = false) {
     if (!card || grading.current) return;
     grading.current = true;
     setSaving(true);
     setError(null);
     try {
+      // A word answered wrong while new gets four recognition questions but only has two learning steps,
+      // so the last ones come on later days. A right pick there only shows the word is recognised, so it
+      // counts as "Hard": "Good" would tell the scheduler it is remembered and push it out for days
+      // before it is typed again. (A word that lapses later has four relearning steps, see srs.ts.)
+      const recognising = card.state === State.Review && card.streak < recognitionSteps(cloze !== null, card.missed).length;
+      if (recognising && g === Rating.Good && kind !== 'build') g = Rating.Hard;
       const next = review(card, g, new Date());
       await saveReview(db, next, card.reps === 0);
-      await logAttempt(db, 'vocab', card.id, g === Rating.Again ? 0 : 1, hold ? 2 : 1);
+      if (known) await logAttempt(db, 'vocab', card.id, KNOWN.score, KNOWN.total);
+      else await logAttempt(db, 'vocab', card.id, g === Rating.Again ? 0 : 1, hold ? 2 : 1);
+      if (known) {
+        // The replacement: a new word the queue doesn't have yet. Not fatal if it can't be read.
+        const inQueue = new Set((queue ?? []).map((c) => c.id));
+        const fresh = await getStudyQueue(db).catch(() => [] as ReviewCard[]);
+        const added = fresh.filter((c) => c.reps === 0 && !inQueue.has(c.id)).slice(0, 1);
+        await addToDailyVocab(db, added.map((c) => c.id)).catch(() => {});
+        if (added.length) setQueue((current) => current && [...current, ...added]);
+      }
       // After the save, so a retry or a double tap doesn't save the mistake twice.
       const missed = pendingMiss.current;
       pendingMiss.current = null;
@@ -122,7 +143,9 @@ export default function Cards() {
       const load = ++dailyLoads.current;
       getDailyVocab(db).then((d) => { if (load === dailyLoads.current) setDaily(d); }).catch(() => {});
       // A wrong answer starts the word over with recognition questions (see exerciseFor).
-      const history = { streak: g === Rating.Again ? 0 : hold ? card.streak : card.streak + 1, missed: card.missed || g === Rating.Again };
+      const history = known
+        ? answerHistory([KNOWN])
+        : { streak: g === Rating.Again ? 0 : hold ? card.streak : card.streak + 1, missed: card.missed || g === Rating.Again };
       setQueue((current) => current && afterReview(current, { ...card, ...next, ...history }));
       setSeen((ids) => (ids.has(card.id) ? ids : new Set([...ids, card.id])));
       setNow(next.last_review ?? now);
@@ -153,6 +176,7 @@ export default function Cards() {
   const cloze = makeCloze(card.fr, card.example);
   const kind: ExerciseKind = preview ?? exerciseFor(card, cloze !== null, phraseKind(card.fr));
   const key = `${card.id}-${card.reps}-${queue.length}`;
+  const fewerNew = newWords !== null && newWords.limit < NEW_CARDS_PER_DAY;
 
   return (
     <Screen fieldAtEnd>
@@ -160,10 +184,24 @@ export default function Cards() {
         {daily?.left === 0
           ? 'Objectif du jour atteint · cartes en plus'
           : `${daily?.left ?? queue.length} ${(daily?.left ?? queue.length) === 1 ? 'carte restante' : 'cartes restantes'}`}
+        {fewerNew ? ` · ${newWords.limit} nouveau${newWords.limit > 1 ? 'x' : ''} seulement` : ''}
       </Body>
       {error && <Body>{error}</Body>}
-      {kind === 'choice' || kind === 'clozeChoice' ? (
-        <ChoiceExercise key={key} card={card} cloze={kind === 'clozeChoice' ? cloze : null} isNew={card.reps === 0} onGrade={grade} onMiss={miss} saving={saving} />
+      {kind === 'choice' || kind === 'clozeChoice' || kind === 'listen' ? (
+        <ChoiceExercise
+          key={key}
+          card={card}
+          cloze={kind === 'clozeChoice' ? cloze : null}
+          listen={kind === 'listen'}
+          isNew={card.reps === 0}
+          onGrade={grade}
+          onKnown={() => {
+            markActive();
+            grade(Rating.Easy, false, true);
+          }}
+          onMiss={miss}
+          saving={saving}
+        />
       ) : kind === 'match' ? (
         <MatchExercise key={key} card={card} seen={seen} onGrade={grade} onMiss={miss} saving={saving} />
       ) : kind === 'build' ? (
@@ -215,7 +253,7 @@ function Credit({ rec }: { rec: Recording }) {
   );
 }
 
-type TypedKind = Exclude<ExerciseKind, 'choice' | 'clozeChoice' | 'match' | 'build'>;
+type TypedKind = Exclude<ExerciseKind, 'choice' | 'clozeChoice' | 'match' | 'build' | 'listen'>;
 
 const PROMPTS: Record<TypedKind, string> = {
   dictation: 'Dictée : écoutez et écrivez le mot',
@@ -273,15 +311,19 @@ function TypedExercise({
     setTimeout(() => sayWord(card), 450);
   }
 
-  // Accepted (the article is optional), but with the article of the other gender: "un augmentation".
-  // Said in the banner, and saved as a gender mistake.
-  const genderSlip = verdict === 'correct' && !gaveUp && classifyAnswer(expected, typed, [])?.type === 'gender';
+  // The word is right, but its gender isn't shown: typed without its article ("logement" for "un logement"),
+  // or with the article of the other gender ("une augmentation" is right, "un augmentation" isn't).
+  // Gender is part of knowing a French noun, so this is "almost": graded "Hard", like a missing accent.
+  // A wrong gender is also saved as a gender mistake (see onMiss below).
+  const article = verdict === 'correct' && !gaveUp ? articleCheck(typed, expected) : 'ok';
+  const genderSlip = article === 'wrong' || (verdict === 'correct' && !gaveUp && classifyAnswer(expected, typed, [])?.type === 'gender');
+  const shown: Verdict | null = verdict === 'correct' && (genderSlip || article === 'missing') ? 'accents' : verdict;
 
   // Not knowing is an "Again"; needing a hint makes a right answer count as "Hard" instead of "Good".
   function grade(): Grade {
     if (gaveUp) return Rating.Again;
-    if (verdict === 'correct' && hints > 0) return Rating.Hard;
-    return VERDICT_GRADE[verdict!];
+    if (shown === 'correct' && hints > 0) return Rating.Hard;
+    return VERDICT_GRADE[shown!];
   }
 
   return (
@@ -298,7 +340,7 @@ function TypedExercise({
         )}
         {!gaveUp && (
           <TextInput
-            style={[styles.input, verdict && { borderColor: verdict === 'correct' ? t.colors.green : verdict === 'accents' ? t.colors.amber : t.colors.red }]}
+            style={[styles.input, shown && { borderColor: shown === 'correct' ? t.colors.green : shown === 'accents' ? t.colors.amber : t.colors.red }]}
             value={typed}
             onChangeText={(t) => {
               markActive();
@@ -348,8 +390,8 @@ function TypedExercise({
           </>
         ) : (
           <ResultBanner
-            outcome={OUTCOME[verdict]}
-            title={gaveUp ? 'À retenir' : TITLES[verdict]}
+            outcome={OUTCOME[shown!]}
+            title={gaveUp ? 'À retenir' : TITLES[shown!]}
             detail={
               gaveUp
                 ? undefined
@@ -357,12 +399,14 @@ function TypedExercise({
                   ? 'Attention aux accents'
                   : genderSlip
                     ? `Attention au genre : ${reveal.entry ?? card.fr}`
-                    : verdict === 'correct' && hints > 0
-                      ? 'Avec un indice'
-                      : undefined
+                    : article === 'missing'
+                      ? `Avec l’article : ${reveal.entry ?? card.fr}`
+                      : verdict === 'correct' && hints > 0
+                        ? 'Avec un indice'
+                        : undefined
             }
           >
-            <Button title="Continuer" disabled={saving} color={outcomeColor(t, OUTCOME[verdict])} onPress={() => {
+            <Button title="Continuer" disabled={saving} color={outcomeColor(t, OUTCOME[shown!])} onPress={() => {
                 // Checked even when right: an accepted answer can still have the article of the other gender.
                 // A synonym (button below) is never saved as a mistake.
                 onMiss({ given: gaveUp ? '' : typed, expected });
@@ -383,28 +427,36 @@ function TypedExercise({
 // same theme, words with a close meaning. With `cloze`, the word goes in the blank of its sentence.
 // After the pick every option shows what it means, so the near misses get learned too.
 // A new word is met this way first (`isNew`): a guess is fine, the answer and its sentence show after.
-// A right pick on a word never seen could be luck, so it counts as "Hard" for the scheduler.
+// A right pick on a word never seen could be luck, so it counts as "Hard" for the scheduler. A word
+// already known can skip its first questions with « Je connais ce mot » (`onKnown`).
+// With `listen`, the word is only heard and the options are meanings: understanding it by ear, as in
+// the TCF listening test. The options are the meanings of look-alike words, which often sound alike too.
 function ChoiceExercise({
   card,
   cloze,
+  listen = false,
   isNew,
   onGrade,
+  onKnown,
   onMiss,
   saving,
 }: {
   card: ReviewCard;
   cloze: { sentence: string; answer: string } | null;
+  listen?: boolean;
   isNew: boolean;
   onGrade: (g: Grade) => void;
+  onKnown: () => void;
   onMiss: (m: Miss) => void;
   saving: boolean;
 }) {
   const t = useTheme();
   const styles = useStyles();
-  const options = useMemo(
-    () => choiceOptions(card, POOL, `${card.id}:${card.reps}:${card.lapses}`, cloze?.answer),
-    [card.id, card.reps, card.lapses, cloze?.answer],
-  );
+  const options = useMemo(() => {
+    const list = choiceOptions(card, POOL, `${card.id}:${card.reps}:${card.lapses}`, cloze?.answer);
+    // Listening: pick the meaning; the French shows under each option once answered.
+    return listen ? list.map((o) => ({ ...o, text: o.en, en: o.text })) : list;
+  }, [card.id, card.reps, card.lapses, cloze?.answer, listen]);
   const [picked, setPicked] = useState<ChoiceOption | 'unknown' | null>(null);
   const grid = options.every((o) => o.text.length <= 14);
   const answered = picked !== null;
@@ -412,7 +464,10 @@ function ChoiceExercise({
   const outcome: Outcome = right ? 'correct' : 'wrong';
 
   const sayLater = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(sayLater.current), []);
+  useEffect(() => {
+    if (listen) sayWord(card);
+    return () => clearTimeout(sayLater.current);
+  }, []);
 
   function pick(o: ChoiceOption | 'unknown') {
     markActive();
@@ -423,10 +478,31 @@ function ChoiceExercise({
 
   return (
     <>
-      <Card style={[styles.flashcard, styles.choiceCard]}>
-        {isNew && <Text style={styles.newBadge}>Nouveau mot</Text>}
-        <Text style={styles.label}>{cloze ? 'Choisissez le mot qui manque' : 'Choisissez le mot français'}</Text>
-        {cloze ? (
+      <Card style={[styles.flashcard, styles.choiceCard, listen && styles.listenCard]}>
+        {isNew && !listen && <Text style={styles.newBadge}>Nouveau mot</Text>}
+        {listen ? (
+          // Compact, so four long meanings and the buttons still fit on an iPhone SE.
+          <View style={styles.listenRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Réécouter"
+              onPress={() => {
+                tap();
+                sayWord(card);
+              }}
+              style={({ pressed }) => [styles.listenButton, pressed && { opacity: 0.7 }]}
+            >
+              <Ionicons name="volume-high" size={26} color={t.colors.accentText} />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.label, { textAlign: 'left' }]}>Écoutez : que veut dire ce mot ?</Text>
+              {answered && <Text style={[styles.word, { textAlign: 'left', fontSize: 24, lineHeight: 30, marginBottom: 0 }]}>{card.fr}</Text>}
+            </View>
+          </View>
+        ) : (
+          <Text style={styles.label}>{cloze ? 'Choisissez le mot qui manque' : 'Choisissez le mot français'}</Text>
+        )}
+        {listen ? null : cloze ? (
           <>
             <Text style={styles.sentence}>{answered ? cloze.sentence.replace(/_{4,}/, cloze.answer) : cloze.sentence}</Text>
             <Body muted>({card.en})</Body>
@@ -451,17 +527,28 @@ function ChoiceExercise({
       {answered && <Example card={card} />}
       <Footer>
         {!answered ? (
-          <Button title="Je ne sais pas" variant="outline" color={t.colors.muted} onPress={() => pick('unknown')} />
+          isNew ? (
+            <View style={styles.helpRow}>
+              <View style={{ flex: 1 }}>
+                <Button title="Je ne sais pas" variant="outline" color={t.colors.muted} onPress={() => pick('unknown')} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button title="Je connais" variant="outline" color={t.colors.green} disabled={saving} onPress={onKnown} />
+              </View>
+            </View>
+          ) : (
+            <Button title="Je ne sais pas" variant="outline" color={t.colors.muted} onPress={() => pick('unknown')} />
+          )
         ) : (
           <>
             <ResultBanner
               outcome={outcome}
               title={right ? 'Correct !' : picked === 'unknown' ? 'À retenir' : 'Pas tout à fait'}
-              detail={right || picked === 'unknown' ? undefined : `La réponse : ${options.find((o) => o.correct)!.text}`}
+              detail={right || picked === 'unknown' ? undefined : listen ? `${card.fr} : ${card.en}` : `La réponse : ${options.find((o) => o.correct)!.text}`}
             >
               <Button title="Continuer" disabled={saving} color={outcomeColor(t, outcome)} onPress={() => {
                   // A guess on a word never seen before isn't a mistake worth analysing.
-                  if (!right && !isNew) onMiss(picked === 'unknown' || picked === null ? { given: '' } : { given: picked.text, expected: cloze?.answer, confusedWith: picked.id });
+                  if (!right && !isNew) onMiss(picked === 'unknown' || picked === null ? { given: '' } : { given: listen ? picked.en : picked.text, expected: cloze?.answer, confusedWith: picked.id });
                   onGrade(right ? (isNew ? Rating.Hard : Rating.Good) : Rating.Again);
                 }}
               />
@@ -843,6 +930,9 @@ const useStyles = makeStyles((t) => ({
   credit: { fontSize: 11, color: t.colors.muted, textAlign: 'center', opacity: 0.8 },
   gradeBrutalPressed: { boxShadow: `0px 0px 0px ${t.colors.ink}`, transform: [{ translateX: 3 }, { translateY: 3 }] },
   choiceCard: { minHeight: 110, gap: 8 },
+  listenCard: { minHeight: 0, paddingVertical: 12 },
+  listenRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  listenButton: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: tint(t.colors.accent, 0.14) },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
