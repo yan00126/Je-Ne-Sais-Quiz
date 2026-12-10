@@ -4,7 +4,7 @@ import { newCardRow, State, type CardRow } from './srs';
 import { answerHistory, type Answer, type History } from './answer';
 import { currentLevel, type Attempt, type Level, type LevelState } from './level';
 import { dayKey, newWordsCutoff, wordTiers, type Session, type WordTiers } from './stats';
-import { dailyVocabProgress, type DailyVocab } from './plan';
+import { dailyVocabProgress, newWordAllowance, type DailyVocab } from './plan';
 import type { NumberAnswer } from './numberDrill';
 import type { ErrorType, WordMistake } from './wordMistakes';
 import type { CategoryId } from './numbers';
@@ -284,9 +284,58 @@ export async function getWordMistakes(db: SQLiteDatabase, days = 30): Promise<Wo
   );
 }
 
+// Today's new-word allowance, worked out the first time it is needed on a local day and saved, so it
+// doesn't grow back during the day as reviews get done (see newWordAllowance). `due` is how many reviews
+// were due then; the Cards screen says so when it made the allowance smaller.
+export type NewWordLimit = { limit: number; due: number };
+export async function newWordLimit(db: SQLiteDatabase): Promise<NewWordLimit> {
+  const today = dayKey(Date.now());
+  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'new_words_today'");
+  try {
+    const saved = row ? (JSON.parse(row.value) as NewWordLimit & { day: string }) : null;
+    if (saved?.day === today && typeof saved.limit === 'number' && typeof saved.due === 'number') return { limit: saved.limit, due: saved.due };
+  } catch {}
+  // Today's task was taken before the limit was worked out (the day this version is installed): it
+  // already holds the full share of new words, so keep it, or some of them could never be reached.
+  const task = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'daily_vocab'");
+  let taskTaken = false;
+  try {
+    taskTaken = !!task && (JSON.parse(task.value) as { day?: string }).day === today;
+  } catch {}
+  // Reviews of words already met due by the end of today, the same ones getStudyQueue lists.
+  const count = await db.getFirstAsync<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM cards WHERE reps > 0 AND (due < ? OR state IN (?, ?))',
+    startOfTomorrow(), State.Learning, State.Relearning,
+  );
+  const due = count?.n ?? 0;
+  const value = { limit: taskTaken ? NEW_CARDS_PER_DAY : newWordAllowance(due, NEW_CARDS_PER_DAY), due };
+  await db.runAsync("INSERT OR REPLACE INTO settings (key, value) VALUES ('new_words_today', ?)", JSON.stringify({ day: today, ...value }));
+  return value;
+}
+
+// New words still to start today. A word marked « Je connais ce mot » (a KNOWN attempt) doesn't use up
+// the allowance: the next word of the deck takes its place.
 export async function newCardsLeftToday(db: SQLiteDatabase) {
+  const { limit } = await newWordLimit(db);
   const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM cards WHERE introduced_at >= ?', startOfToday());
-  return Math.max(0, NEW_CARDS_PER_DAY - (row?.n ?? 0));
+  const known = await db.getFirstAsync<{ n: number }>(
+    "SELECT COUNT(DISTINCT item_id) AS n FROM attempts WHERE skill = 'vocab' AND total = 0 AND created_at >= ?",
+    startOfToday(),
+  );
+  return Math.max(0, limit - (row?.n ?? 0) + (known?.n ?? 0));
+}
+
+// Adds words to today's fixed vocab task: the new word that replaces one marked « Je connais ce mot ».
+// Nothing changes once the task is saved as done or before it was taken.
+export async function addToDailyVocab(db: SQLiteDatabase, add: readonly string[]) {
+  if (!add.length) return;
+  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'daily_vocab'");
+  try {
+    const saved = row ? (JSON.parse(row.value) as { day: string; ids: string[]; done?: boolean }) : null;
+    if (!saved || saved.day !== dayKey(Date.now()) || saved.done || !Array.isArray(saved.ids)) return;
+    const ids = [...new Set([...saved.ids, ...add])];
+    await db.runAsync("INSERT OR REPLACE INTO settings (key, value) VALUES ('daily_vocab', ?)", JSON.stringify({ ...saved, ids }));
+  } catch {}
 }
 
 // Cards to study now: everything due that has been seen before, plus today's allowance of new cards.

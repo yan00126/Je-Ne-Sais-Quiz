@@ -1,18 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerHistory, clozeReveal, exerciseFor, gradeAnswer, headword, hint, makeCloze, phraseKind, maxHints, phraseWords } from './answer.ts';
+import { answerHistory, articleCheck, clozeReveal, KNOWN, exerciseFor, gradeAnswer, headword, hint, makeCloze, phraseKind, maxHints, phraseWords } from './answer.ts';
 
 const h = (streak: number, missed = false) => ({ streak, missed });
 
 test('new words start as a multiple-choice question, then go from picking to typing', () => {
   assert.equal(exerciseFor(h(0), true), 'choice');
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((s) => exerciseFor(h(s), true)), ['choice', 'match', 'clozeChoice', 'dictation', 'meaning', 'cloze', 'match', 'dictation']);
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((s) => exerciseFor(h(s), false)), ['choice', 'match', 'choice', 'dictation', 'meaning', 'match', 'dictation']);
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 5, 6, 7].map((s) => exerciseFor(h(s), true)),
+    ['choice', 'match', 'clozeChoice', 'dictation', 'meaning', 'cloze', 'listen', 'dictation'],
+  );
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((s) => exerciseFor(h(s), false)), ['choice', 'match', 'choice', 'dictation', 'meaning', 'listen', 'dictation']);
 });
 
 test('after a wrong answer a word gets four recognition questions before it is typed again', () => {
-  assert.deepEqual([0, 1, 2, 3, 4].map((s) => exerciseFor(h(s, true), true)), ['choice', 'match', 'clozeChoice', 'match', 'dictation']);
-  assert.deepEqual([0, 1, 2, 3, 4].map((s) => exerciseFor(h(s, true), false)), ['choice', 'match', 'choice', 'match', 'dictation']);
+  assert.deepEqual([0, 1, 2, 3, 4].map((s) => exerciseFor(h(s, true), true)), ['choice', 'listen', 'clozeChoice', 'match', 'dictation']);
+  assert.deepEqual([0, 1, 2, 3, 4].map((s) => exerciseFor(h(s, true), false)), ['choice', 'listen', 'choice', 'match', 'dictation']);
 });
 
 test('answer history: right answers in a row since the last wrong one', () => {
@@ -28,7 +31,7 @@ test('answer history: right answers in a row since the last wrong one', () => {
 test('phrases are never built from tiles or typed while they are still being recognised', () => {
   for (const phrase of ['long', 'split'] as const) {
     assert.deepEqual([0, 1, 2].map((s) => exerciseFor(h(s), true, phrase)), ['choice', 'match', 'clozeChoice']);
-    assert.deepEqual([0, 1, 2, 3].map((s) => exerciseFor(h(s, true), false, phrase)), ['choice', 'match', 'choice', 'match']);
+    assert.deepEqual([0, 1, 2, 3].map((s) => exerciseFor(h(s, true), false, phrase)), ['choice', 'listen', 'choice', 'match']);
   }
 });
 
@@ -140,9 +143,43 @@ test('long phrases are built from tiles instead of typed from their meaning', ()
   assert.equal(phraseKind('le réchauffement climatique'), false);
   assert.equal(phraseKind('un citoyen / une citoyenne'), false);
   assert.deepEqual(phraseWords('d’une part… d’autre part'), ["d'une", 'part', "d'autre", 'part']);
-  assert.deepEqual([3, 4, 5].map((s) => exerciseFor(h(s), false, 'long')), ['dictation', 'build', 'match']);
+  assert.deepEqual([3, 4, 5, 6].map((s) => exerciseFor(h(s), false, 'long')), ['dictation', 'build', 'listen', 'dictation']);
   // A phrase in two parts is never typed, not even when heard.
-  assert.deepEqual([3, 4, 5].map((s) => exerciseFor(h(s), false, 'split')), ['build', 'build', 'match']);
+  assert.deepEqual([3, 4, 5, 6].map((s) => exerciseFor(h(s), false, 'split')), ['build', 'build', 'listen', 'build']);
   assert.equal(exerciseFor(h(4), true, 'long'), 'build');
   assert.equal(exerciseFor(h(4), false, false), 'meaning');
+});
+
+test('« Je connais ce mot » skips the recognition questions: the word is typed next time', () => {
+  assert.deepEqual(answerHistory([KNOWN]), { streak: 3, missed: false });
+  assert.equal(exerciseFor(answerHistory([KNOWN]), true), 'dictation');
+  // Typed right afterwards: on through the typing cycle. Wrong: back to recognition, like any word.
+  assert.deepEqual(answerHistory([KNOWN, { score: 1, total: 1 }]), { streak: 4, missed: false });
+  assert.deepEqual(answerHistory([KNOWN, { score: 0, total: 1 }]), { streak: 0, missed: true });
+});
+
+test('gender: a noun’s article must be typed and of the right gender', () => {
+  assert.equal(articleCheck('un logement', 'un logement'), 'ok');
+  assert.equal(articleCheck('Un logement', 'un logement'), 'ok');
+  assert.equal(articleCheck('logement', 'un logement'), 'missing');
+  assert.equal(articleCheck('une logement', 'un logement'), 'wrong');
+  assert.equal(articleCheck('le logement', 'un logement'), 'ok');
+  assert.equal(articleCheck('une cuisine', 'la cuisine'), 'ok');
+  assert.equal(articleCheck('le cuisine', 'la cuisine'), 'wrong');
+  assert.equal(articleCheck('un diplome', 'un diplôme'), 'ok');
+  // Both forms of a pair: each article goes with its own form.
+  assert.equal(articleCheck('une citoyenne', 'un citoyen / une citoyenne'), 'ok');
+  assert.equal(articleCheck('un citoyenne', 'un citoyen / une citoyenne'), 'wrong');
+  assert.equal(articleCheck('citoyen', 'un citoyen / une citoyenne'), 'missing');
+  // An article that doesn't show the gender isn't enough, and « l' » before a consonant is wrong.
+  assert.equal(articleCheck('les logement', 'un logement'), 'missing');
+  assert.equal(articleCheck('des logements', 'un logement'), 'missing');
+  assert.equal(articleCheck("l'emploi", 'un emploi'), 'missing');
+  assert.equal(articleCheck("l'logement", 'un logement'), 'wrong');
+  // The entry's article hides the gender, or there is none to know.
+  assert.equal(articleCheck('électricité', "l'électricité"), 'ok');
+  assert.equal(articleCheck('transports en commun', 'les transports en commun'), 'ok');
+  assert.equal(articleCheck('remplir un formulaire', 'remplir un formulaire'), 'ok');
+  assert.equal(articleCheck('cependant', 'cependant'), 'ok');
+  assert.equal(articleCheck('déménager', 'déménager'), 'ok');
 });

@@ -3,8 +3,9 @@
 // choice: pick the French word for the English among look-alikes. clozeChoice: pick the word that fills
 // the blank in a sentence. match: pair four French words with their meanings. All three are recognition
 // (easier); dictation, meaning and cloze are typed recall.
+// listen: hear the word and pick what it means (TCF listening: understand it from sound alone).
 // build: put a phrase's words back in order from tiles, used instead of `meaning` for long phrases.
-export type ExerciseKind = 'choice' | 'clozeChoice' | 'match' | 'dictation' | 'meaning' | 'cloze' | 'build';
+export type ExerciseKind = 'choice' | 'clozeChoice' | 'match' | 'listen' | 'dictation' | 'meaning' | 'cloze' | 'build';
 
 // What the learner has done with a word so far: how many answers in a row were right (0 for a new word
 // or just after a wrong answer) and whether it was ever answered wrong. See answerHistory.
@@ -12,34 +13,39 @@ export type History = { streak: number; missed: boolean };
 
 // From a word's answers in order. score 0 is wrong (or "Je ne sais pas") and starts the streak over;
 // a full score adds one; a part score (right, but only by elimination in a matching question) leaves
-// the streak where it was.
+// the streak where it was. KNOWN (0 out of 0) is « Je connais ce mot » on a new word: it skips the
+// recognition questions, so the next time the word comes back it is typed.
 export type Answer = { score: number; total: number };
+export const KNOWN: Answer = { score: 0, total: 0 };
 export function answerHistory(answers: readonly Answer[]): History {
   let streak = 0;
   for (const a of answers) {
-    if (a.score <= 0) streak = 0;
+    if (a.total === 0) streak = Math.max(streak, recognitionSteps(false, false).length);
+    else if (a.score <= 0) streak = 0;
     else if (a.score >= a.total) streak++;
   }
-  return { streak, missed: answers.some((a) => a.score <= 0) };
+  return { streak, missed: answers.some((a) => a.total > 0 && a.score <= 0) };
 }
 
 // A word is recognised before it has to be typed. A new word starts with a multiple-choice question,
 // then matching, then picking it in a sentence. A word answered wrong (also "Je ne sais pas") starts
-// over and takes one more matching round: it needs four right recognition answers in a row before it
-// is typed again. After that each round mixes typing it from sound, from meaning and in a sentence,
-// with a matching round now and then.
+// over and takes one more recognition round, hearing it and picking its meaning: it needs four right
+// recognition answers in a row before it is typed again. After that each round mixes typing it from
+// sound, from meaning and in a sentence, with a round of understanding it by ear.
 // A long phrase (`phrase`, see phraseKind) is built from word tiles instead of typed from its meaning:
 // typing "d'une part… d'autre part" from the English tests punctuation more than the phrase.
 // A phrase in two parts ('split') is also built from tiles when it is heard, instead of typed.
 export function recognitionSteps(hasCloze: boolean, missed: boolean): ExerciseKind[] {
   const third: ExerciseKind = hasCloze ? 'clozeChoice' : 'choice';
-  return missed ? ['choice', 'match', third, 'match'] : ['choice', 'match', third];
+  return missed ? ['choice', 'listen', third, 'match'] : ['choice', 'match', third];
 }
 
 export function exerciseFor({ streak, missed }: History, hasCloze: boolean, phrase: PhraseKind = false): ExerciseKind {
   const first = recognitionSteps(hasCloze, missed);
   if (streak < first.length) return first[streak];
-  const cycle: ExerciseKind[] = hasCloze ? ['dictation', 'meaning', 'cloze', 'match'] : ['dictation', 'meaning', 'match'];
+  // One recognition round in four (three without a cloze), as before: hearing the word now takes the
+  // place of matching, which the word already had while it was being learned.
+  const cycle: ExerciseKind[] = hasCloze ? ['dictation', 'meaning', 'cloze', 'listen'] : ['dictation', 'meaning', 'listen'];
   const kind = cycle[(streak - first.length) % cycle.length];
   if (phrase === 'split' && (kind === 'meaning' || kind === 'dictation')) return 'build';
   return phrase && kind === 'meaning' ? 'build' : kind;
@@ -143,4 +149,32 @@ export function phraseKind(fr: string): PhraseKind {
   if (fr.includes('/')) return false;
   if (/…|\.{2,}/.test(fr)) return 'split';
   return headword(fr).split(' ').filter(Boolean).length >= 4 ? 'long' : false;
+}
+
+// Gender of a typed noun. Grading accepts the word with or without its article, so this says whether the
+// article showed the right gender: 'missing' when the entry has un/une/le/la and the typed article doesn't
+// show a gender (none, « les », « des », « l'emploi »), 'wrong' for the other gender ("une logement", or
+// « l' » before a consonant). Entries whose article hides the gender (l', les, des) or that
+// have none are always 'ok', and so is any article of the right gender ("la cuisine" typed "une cuisine").
+const GENDERED = /^(un|une|le|la)\s+/;
+const GENDER_OF: Record<string, 'm' | 'f'> = { un: 'm', le: 'm', une: 'f', la: 'f' };
+export function articleCheck(typed: string, expected: string): 'ok' | 'missing' | 'wrong' {
+  const forms = expected.split('/').map(normalize).filter(Boolean);
+  const genders = forms.flatMap((f) => {
+    const m = GENDERED.exec(f);
+    return m ? [{ gender: GENDER_OF[m[1]], head: stripAccents(f.slice(m[0].length)) }] : [];
+  });
+  if (!genders.length || genders.length < forms.length) return 'ok';
+  const t = normalize(typed);
+  const m = GENDERED.exec(t);
+  if (!m) {
+    // « l' » is the article only before a vowel or a mute h; « les »/« des » never show the gender.
+    if (/^l'/.test(t)) return genders.some((g) => /^[aeiouyh]/.test(g.head)) ? 'missing' : 'wrong';
+    return 'missing';
+  }
+  const head = stripAccents(t.slice(m[0].length));
+  const same = genders.filter((g) => g.head === head);
+  // "un citoyenne": checked against the form it spells, so the other form's article doesn't excuse it.
+  const candidates = same.length ? same : genders;
+  return candidates.some((g) => g.gender === GENDER_OF[m[1]]) ? 'ok' : 'wrong';
 }

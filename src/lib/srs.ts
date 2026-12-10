@@ -21,7 +21,17 @@ export type CardRow = {
 // Short learning steps: a new word (two steps) or a wrong answer (one step) comes back within a minute,
 // or sooner, after a few other cards (CARDS_BETWEEN in cardQueue.ts), instead of FSRS's default 10 min,
 // which made you wait or skip the second try when the day's cards took less than 10 minutes.
-const scheduler = fsrs({ request_retention: 0.9, enable_fuzz: true, learning_steps: ['1m', '1m'], relearning_steps: ['1m'] });
+// A word answered wrong takes four recognition questions (see recognitionSteps in answer.ts), so it has
+// four relearning steps: they all come in the same session, and the next day it is typed again. With one
+// step, those multiple-choice rounds were spread over the following days and each right pick told the
+// scheduler the word was remembered, so it went days or weeks without being typed.
+export const RELEARNING_STEPS = 4;
+const scheduler = fsrs({
+  request_retention: 0.9,
+  enable_fuzz: true,
+  learning_steps: ['1m', '1m'],
+  relearning_steps: Array.from({ length: RELEARNING_STEPS }, () => '1m' as const),
+});
 
 export function newCardRow(id: string, now: Date): CardRow {
   return toRow(id, createEmptyCard(now));

@@ -22,7 +22,7 @@ function screen(path: string, database: Record<string, Function> = {}) {
   const db = {
     pickNextItem: async (_db: object, _skill: string, items: unknown[]) => items[0],
     saveWriting: async () => {}, saveReview: async () => {}, logAttempt: async () => {},
-    getStudyQueue: async () => [], getSeenWordIds: async () => new Set(), getDailyVocab: async () => ({ total: 1, left: 1, waitUntil: null }), ...database,
+    getStudyQueue: async () => [], getSeenWordIds: async () => new Set(), getDailyVocab: async () => ({ total: 1, left: 1, waitUntil: null }), newWordLimit: async () => ({ limit: 25, due: 0 }), NEW_CARDS_PER_DAY: 25, addToDailyVocab: async () => {}, ...database,
   };
   const stateHook = (initial: any) => {
     const i = cursor++;
@@ -156,6 +156,53 @@ test('cards past the fixed daily task show as extra practice', async () => {
   const s = screen(cardsPath, { getStudyQueue: async () => [card], getDailyVocab: async () => ({ total: 20, left: 0, waitUntil: null }) });
   await s.settle();
   assert.match(s.text(), /Objectif du jour atteint · cartes en plus/);
+});
+
+test('« Je connais ce mot » schedules the word out and the next new word takes its place', async () => {
+  const replacement = { ...card, id: 'next', fr: 'un loyer' };
+  let loads = 0;
+  const logged: unknown[][] = [];
+  const saved: srs.CardRow[] = [];
+  const daily: string[][] = [];
+  const s = screen(cardsPath, {
+    getStudyQueue: async () => (++loads === 1 ? [card] : [replacement]),
+    saveReview: async (_db: object, row: srs.CardRow) => { saved.push(row); },
+    logAttempt: async (...args: unknown[]) => { logged.push(args.slice(1)); },
+    addToDailyVocab: async (_db: object, ids: string[]) => { daily.push(ids); },
+  });
+  await s.settle();
+  const exercise = grading(s);
+  assert.equal(exercise.isNew, true);
+  await exercise.onKnown();
+  await s.settle();
+  assert.deepEqual(logged, [['vocab', 'test', 0, 0]]);
+  assert.equal(saved[0].state, srs.State.Review);
+  assert.ok(saved[0].due - Date.now() > 3 * 86_400_000);
+  assert.deepEqual(daily, [['next']]);
+  assert.equal(grading(s).card.id, 'next');
+});
+
+test('a right pick on a missed word still in its recognition questions counts as Hard', async () => {
+  const t0 = new Date(Date.now() - 2 * 86_400_000);
+  let row = srs.review(srs.review(srs.newCardRow('test', t0), srs.Rating.Again, t0), srs.Rating.Good, t0);
+  row = srs.review(row, srs.Rating.Good, t0);
+  assert.equal(row.state, srs.State.Review);
+  const missed = { ...row, fr: 'un logement', en: 'housing', example: 'Un logement.', streak: 2, missed: true, due: Date.now() - 1000 };
+  const saved: srs.CardRow[] = [];
+  const s = screen(cardsPath, { getStudyQueue: async () => [missed], saveReview: async (_db: object, r: srs.CardRow) => { saved.push(r); } });
+  await s.settle();
+  const before = Date.now();
+  await grading(s).onGrade(srs.Rating.Good);
+  const hard = srs.review(missed, srs.Rating.Hard, new Date(before));
+  const good = srs.review(missed, srs.Rating.Good, new Date(before));
+  assert.ok(Math.abs(saved[0].stability - hard.stability) < 1e-9);
+  assert.notEqual(hard.stability, good.stability);
+});
+
+test('the card count says when a pile of reviews cut the new words', async () => {
+  const s = screen(cardsPath, { getStudyQueue: async () => [card], newWordLimit: async () => ({ limit: 6, due: 140 }) });
+  await s.settle();
+  assert.match(s.text(), /6 nouveaux seulement/);
 });
 
 test('empty card queues show a finished state and load failures are visible', async () => {

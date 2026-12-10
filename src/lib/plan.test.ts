@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dailyVocabProgress, speakingCounts, stepProgress, todaysPlan, writingCounts } from './plan.ts';
+import { dailyVocabProgress, newWordAllowance, REVIEWS_FULL_NEW, REVIEWS_NO_NEW, speakingCounts, stepProgress, todaysPlan, writingCounts } from './plan.ts';
 
 test('the daily plan is about an hour and alternates writing and speaking', () => {
   const even = todaysPlan(new Date(2026, 9, 30));
@@ -79,4 +79,14 @@ test('a word seen once but still in its learning step must come back before the 
   assert.deepEqual(dailyVocabProgress(ids, all, new Map([['v1', 600], ['v2', 900]]), 600), { total: 2, left: 2, waitUntil: null });
   // While a card is still unseen there is no wait either.
   assert.deepEqual(dailyVocabProgress(ids, new Set(['v1']), new Map([['v1', 600]]), 0), { total: 2, left: 2, waitUntil: null });
+});
+
+test('fewer new words when many reviews are due, none past the limit', () => {
+  assert.equal(newWordAllowance(0, 25), 25);
+  assert.equal(newWordAllowance(REVIEWS_FULL_NEW, 25), 25);
+  assert.equal(newWordAllowance(120, 25), 12);
+  assert.equal(newWordAllowance(REVIEWS_NO_NEW - 1, 25), 0);
+  assert.equal(newWordAllowance(REVIEWS_NO_NEW, 25), 0);
+  assert.equal(newWordAllowance(500, 25), 0);
+  for (let due = 0; due < 200; due++) assert.ok(newWordAllowance(due + 1, 25) <= newWordAllowance(due, 25));
 });
