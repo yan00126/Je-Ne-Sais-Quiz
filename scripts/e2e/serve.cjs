@@ -1,4 +1,4 @@
-// Serves a web export on :8081 with the cross-origin headers expo-sqlite's WASM build needs.
+// Serves a web export on :8081 (or PORT) with the cross-origin headers expo-sqlite's WASM build needs.
 const http=require('http'),fs=require('fs'),path=require('path');
 const root=process.argv[2];
 const types={'.html':'text/html','.js':'application/javascript','.wasm':'application/wasm','.css':'text/css','.png':'image/png','.ttf':'font/ttf','.json':'application/json','.ico':'image/x-icon'};
@@ -10,4 +10,4 @@ http.createServer((req,res)=>{
   res.setHeader('Cross-Origin-Opener-Policy','same-origin');
   res.setHeader('Content-Type',types[path.extname(f)]||'application/octet-stream');
   fs.createReadStream(f).pipe(res);
-}).listen(8081,()=>console.log('up'));
+}).listen(Number(process.env.PORT)||8081,()=>console.log('up'));

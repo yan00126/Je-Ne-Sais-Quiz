@@ -24,17 +24,24 @@ import type { Theme } from '../theme/themes';
 // Lets a <Footer> anywhere inside a Screen put its buttons in that Screen's bottom bar.
 const FooterSlot = createContext<((node: ReactNode) => void) | null>(null);
 
+// True while the keyboard leaves little room: what is above the text field then gets smaller, so the
+// question, the field and the buttons are all on screen together.
+const Compact = createContext(false);
+export const useCompact = () => useContext(Compact);
+
 // A scrolling page. Buttons given with `footer` or <Footer> stay pinned at the bottom, above the keyboard when it
 // is open, so the next action never needs a scroll. `followEnd` keeps the newest content in view as the page grows
 // (a chat). `fieldAtEnd`: what goes with the text field is at the end of the page, so scroll there when the keyboard opens.
 // A text field goes in the `footer` prop, never in <Footer>: <Footer> reaches the bar one render late.
 export function Screen({
   children,
+  header,
   footer: footerProp,
   followEnd,
   fieldAtEnd,
 }: {
   children: ReactNode;
+  header?: ReactNode; // stays at the top while the page scrolls
   footer?: ReactNode;
   followEnd?: boolean;
   fieldAtEnd?: boolean;
@@ -50,17 +57,20 @@ export function Screen({
   const bottom = inTabs ? 0 : insets.bottom;
   const scroll = useRef<ScrollViewInstance>(null);
   const keyboard = useKeyboardOpen(() => fieldAtEnd && scroll.current?.scrollToEnd({ animated: true }));
+  const compact = useWindowDimensions().height < 480 || keyboard;
   // followEnd: only when the content grows after the first layout, so the page still opens at the top.
   const height = useRef(0);
   return (
     <View style={[s.fill, { backgroundColor: t.colors.bg }]}>
       {t.id === 'cahier' && <GridPaper />}
+      {header}
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
         <FooterSlot.Provider value={setSlot}>
+          <Compact.Provider value={compact}>
           <ScrollView
             ref={scroll}
             style={s.fill}
-            contentContainerStyle={s.screen}
+            contentContainerStyle={[s.screen, compact && s.screenCompact]}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={
               followEnd
@@ -73,6 +83,7 @@ export function Screen({
           >
             {children}
           </ScrollView>
+          </Compact.Provider>
         </FooterSlot.Provider>
         {footer ? <BottomBar paddingBottom={keyboard ? 10 : Math.max(bottom, 12)}>{footer}</BottomBar> : null}
       </KeyboardAvoidingView>
@@ -145,7 +156,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
   }, [visible, slide]);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={s.sheetWrap}>
+      <KeyboardAvoidingView style={s.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={s.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
         <Animated.View
           accessibilityViewIsModal
@@ -178,7 +189,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
             {children}
           </ScrollView>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -278,6 +289,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
       accessibilityState={{ disabled }}
       onPress={() => {
         tap();
@@ -308,6 +320,30 @@ export function Button({
   );
 }
 
+// A secondary choice under the main button (« Je ne sais pas »): plain text, so one button stands out per screen.
+export function QuietButton({ title, onPress, disabled, icon }: { title: string; onPress: () => void; disabled?: boolean; icon?: ComponentProps<typeof Ionicons>['name'] }) {
+  const t = useTheme();
+  const s = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [s.quiet, (pressed || disabled) && { opacity: 0.5 }]}
+    >
+      {icon && <Ionicons name={icon} size={18} color={t.button === 'brutal' ? t.colors.ink : t.colors.accentText} />}
+      <Text style={s.quietText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
 // A thin progress bar in the theme's style.
 export function Bar({ pct, color }: { pct: number; color?: string }) {
   const t = useTheme();
@@ -322,6 +358,7 @@ export function Bar({ pct, color }: { pct: number; color?: string }) {
 const useStyles = makeStyles((t) => ({
   fill: { flex: 1 },
   screen: { padding: 16, gap: 14, paddingBottom: 40 },
+  screenCompact: { paddingTop: 6, gap: 10, paddingBottom: 12 },
   row: { flexDirection: 'row', gap: 8 },
   footer: {
     paddingHorizontal: 16,
@@ -379,7 +416,7 @@ const useStyles = makeStyles((t) => ({
     borderRadius: t.radius.button,
     borderWidth: 1.5,
     borderBottomWidth: 4,
-    paddingHorizontal: 18,
+    paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -389,6 +426,8 @@ const useStyles = makeStyles((t) => ({
   // Sinks into its bottom edge when pressed.
   raisedPressed: { borderBottomWidth: 2, transform: [{ translateY: 2 }] },
   buttonText: { fontFamily: 'head', fontWeight: t.id === 'metro' ? '600' : '700', fontSize: t.headUpper ? 16 : 18 },
+  quiet: { minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  quietText: { fontSize: 16, fontWeight: '700', color: t.button === 'brutal' ? t.colors.ink : t.colors.accentText, textDecorationLine: t.button === 'brutal' ? 'underline' : 'none' },
   barTrack: {
     height: 10,
     borderRadius: t.button === 'brutal' ? 0 : 5,

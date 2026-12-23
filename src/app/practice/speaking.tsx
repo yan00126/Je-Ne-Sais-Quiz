@@ -114,24 +114,23 @@ export default function Speaking() {
         </H2>
       </Card>
       <Footer>
-        {uri && !state.isRecording && <Button title="▶︎ Réécouter ma réponse" variant="outline" onPress={play} />}
+        {uri && !state.isRecording && <Button title="Réécouter ma réponse" icon="play" variant="outline" onPress={play} />}
         {state.isRecording ? (
-          <Button title="■ Arrêter" color={t.colors.red} onPress={stop} />
+          <Button title="J’ai fini" icon="stop" color={t.colors.red} onPress={stop} />
         ) : (
-          <Button title={uri ? '● Recommencer' : '● Enregistrer'} color={t.colors.red} onPress={start} />
+          <Button title={uri ? 'Recommencer' : 'Enregistrer'} icon="mic" onPress={start} />
         )}
       </Footer>
       {uri && !state.isRecording && (
         <>
           {!speakingCounts(lastSeconds, task.seconds) && (
             <Body>
-              Trop court pour compter dans le plan du jour : parlez au moins {mmss(task.seconds * SPEAKING_MIN_SHARE)} (vous avez parlé{' '}
+              Trop court pour une vraie réponse : parlez au moins {mmss(task.seconds * SPEAKING_MIN_SHARE)} (vous avez parlé{' '}
               {mmss(lastSeconds)}).
             </Body>
           )}
           <Body muted>
-            Réécoutez-vous : avez-vous répondu à toutes les parties de la consigne ? Utilisé des connecteurs ? Parlé sans longues pauses ? La
-            transcription et la correction automatique arrivent dans la prochaine version.
+            Réécoutez-vous : avez-vous répondu à toutes les parties de la consigne ? Utilisé des connecteurs ? Parlé sans longues pauses ?
           </Body>
         </>
       )}

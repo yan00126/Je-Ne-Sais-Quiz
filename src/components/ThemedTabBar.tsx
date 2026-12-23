@@ -9,7 +9,6 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 
 const ICONS: Record<string, [IconName, IconName]> = {
   index: ['sunny-outline', 'sunny'],
-  cards: ['albums-outline', 'albums'],
   practice: ['school-outline', 'school'],
   progress: ['stats-chart-outline', 'stats-chart'],
 };

@@ -5,47 +5,54 @@ import { play } from '../lib/audio';
 import { makeStyles, useTheme } from '../theme/ThemeProvider';
 import { Sheet, tap } from './ui';
 
-// A grammar rule card in a bottom sheet: the rule, its examples (tap one to hear it) and the usual mistake.
+// A grammar rule card in a bottom sheet.
 export function RuleSheet({ rule, onClose }: { rule: GrammarRule | null; onClose: () => void }) {
+  return (
+    <Sheet visible={rule !== null} title={rule?.title ?? ''} onClose={onClose}>
+      {rule && <RuleContent rule={rule} />}
+    </Sheet>
+  );
+}
+
+// The rule, its examples (tap one to hear it) and the usual mistake. hideMeta: without its topic, level and id.
+export function RuleContent({ rule, hideMeta }: { rule: GrammarRule; hideMeta?: boolean }) {
   const s = useStyles();
   const t = useTheme();
   return (
-    <Sheet visible={rule !== null} title={rule?.title ?? ''} onClose={onClose}>
-      {rule && (
-        <View style={{ gap: 12 }}>
-          <Text style={s.meta}>
-            {rule.topic} · {rule.level} · {rule.id}
-          </Text>
-          <Text style={s.rule}>{rule.rule}</Text>
-          <View style={{ gap: 8 }}>
-            {rule.examples.map((e) => (
-              <Pressable
-                key={e.fr}
-                accessibilityRole="button"
-                accessibilityHint="Écouter l’exemple"
-                onPress={() => {
-                  tap();
-                  play(e.fr);
-                }}
-                style={({ pressed }) => [s.example, pressed && { opacity: 0.7 }]}
-              >
-                <Ionicons name="volume-medium-outline" size={18} color={t.colors.accentText} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.fr}>{e.fr}</Text>
-                  <Text style={s.en}>{e.en}</Text>
-                </View>
-              </Pressable>
-            ))}
-          </View>
-          {rule.pitfall && (
-            <View style={s.pitfall}>
-              <Text style={s.pitfallLabel}>Erreur fréquente</Text>
-              <Text style={s.pitfallText}>{rule.pitfall}</Text>
+    <View style={{ gap: 12 }}>
+      {!hideMeta && (
+        <Text style={s.meta}>
+          {rule.topic} · {rule.level} · {rule.id}
+        </Text>
+      )}
+      <Text style={s.rule}>{rule.rule}</Text>
+      <View style={{ gap: 8 }}>
+        {rule.examples.map((e) => (
+          <Pressable
+            key={e.fr}
+            accessibilityRole="button"
+            accessibilityHint="Écouter l’exemple"
+            onPress={() => {
+              tap();
+              play(e.fr);
+            }}
+            style={({ pressed }) => [s.example, pressed && { opacity: 0.7 }]}
+          >
+            <Ionicons name="volume-medium-outline" size={18} color={t.colors.accentText} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.fr}>{e.fr}</Text>
+              <Text style={s.en}>{e.en}</Text>
             </View>
-          )}
+          </Pressable>
+        ))}
+      </View>
+      {rule.pitfall && (
+        <View style={s.pitfall}>
+          <Text style={s.pitfallLabel}>Erreur fréquente</Text>
+          <Text style={s.pitfallText}>{rule.pitfall}</Text>
         </View>
       )}
-    </Sheet>
+    </View>
   );
 }
 

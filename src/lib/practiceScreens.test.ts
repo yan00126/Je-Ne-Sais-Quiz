@@ -49,7 +49,9 @@ function screen(path: string, database: Record<string, Function> = {}) {
         case 'expo-router': return { useFocusEffect: (effect: () => void) => effectHook(effect, []), useLocalSearchParams: () => ({}) };
         case 'expo-sqlite': return { useSQLiteContext: () => db };
         case '@expo/vector-icons/Ionicons': return { default: 'Ionicons' };
-        case '../../components/ui': return { Screen: 'Screen', Body: 'Body', Button: 'Button', Card: 'Card', H1: 'H1', H2: 'H2', Footer: 'Footer', Sheet: 'Sheet' };
+        case '../../components/ui': return { Screen: 'Screen', Body: 'Body', Button: 'Button', Card: 'Card', H1: 'H1', H2: 'H2', Footer: 'Footer', Sheet: 'Sheet', QuietButton: 'Button' };
+        case '../../components/lesson/parts': return { POOL: {}, sayWord() {} };
+        case '../../components/lesson/WordSteps': return { LearnWord: 'LearnWord', PickWord: 'PickWord', TypeWord: 'TypeWord' };
         case '../../components/ResultBanner': return {};
         case '../../theme/ThemeProvider': return { makeStyles: () => () => ({}), useTheme: () => ({ colors: {} }) };
         case '../../data/prompts': return { WRITING_TASKS };
@@ -100,7 +102,7 @@ function screen(path: string, database: Record<string, Function> = {}) {
   return { render, settle, elements, text, button };
 }
 
-const cardsPath = '../app/(tabs)/cards.tsx';
+const cardsPath = '../app/practice/cards.tsx';
 const writingPath = '../app/practice/writing.tsx';
 const card = { ...srs.newCardRow('test', new Date(0)), fr: 'un logement', en: 'housing', example: 'Un logement.', streak: 0, missed: false };
 const grading = (s: ReturnType<typeof screen>) => {

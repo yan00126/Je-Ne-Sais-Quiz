@@ -1,22 +1,28 @@
 # Je Ne Sais Quiz
 
 An iPhone app for preparing the **TCF Canada** in about six months, from early B1 toward B2.
-Every day it gives you a short plan that covers the four tested skills equally:
+Every day it prepares **one guided lesson of 20 to 30 minutes**: open the app, press one button, and it takes you from
+the first review to the summary. The app has three tabs: **Aujourd'hui** (the lesson), **Pratique** (single exercises)
+and **Progrès**.
 
-- **Compréhension orale**: listening documents read aloud, with exam-style multiple-choice questions
-- **Compréhension écrite**: reading texts with multiple-choice questions
-- **Expression écrite**: the three TCF writing tasks, with timer and word counter
-- **Expression orale**: the three TCF speaking tasks, recorded with the exam time limits
+A lesson has five stages, each with a reason to be there:
 
-Vocabulary is reviewed with spaced repetition (FSRS). A new word is first met as a multiple-choice question, then
-in matching (four words with their meanings) and a fill-in-the-blank choice; after that it comes back as typed
-exercises (dictation, meaning → French, fill in the blank), all graded automatically. A wrong answer sends the
-word back to four recognition questions in a row before it is typed again.
-Wrong answers in listening and reading go to a mistake log with explanations. Everything is stored on the phone.
+1. **Réviser**: words due today, questions missed before and older grammar rules, answered from memory (retrieval practice, spaced over days)
+2. **Découvrir**: up to six new words, taken from the documents of the day, and one grammar rule with questions right after it
+3. **Comprendre**: an audio document and a text at your level that contain those words, with questions and a one-sentence dictation
+4. **S'exprimer**: repeat, answer an examiner, translate, write a sentence of your own; each time you compare with a model
+5. **Bilan**: the new words again, typed this time, and everything missed during the lesson
 
-A step of the daily plan (about an hour) only counts as done after real work: all vocabulary cards reviewed,
-3 listening documents, 3 reading texts, and either one writing task with the minimum word count or
-3 spoken answers of at least 60 % of the time limit. The rules live in `src/lib/plan.ts`.
+Every answer is saved at once, so a lesson can be left and resumed. Mistakes come back later the same day and on other
+days. The lesson is built in `src/lib/lesson.ts` (pure, tested) from what `src/lib/lessonStore.ts` reads in the database;
+each kind of step is drawn in `src/components/lesson/`, and `src/app/lesson.tsx` runs it.
+
+**Pratique** covers the four tested skills outside the lesson, including the exam's own tasks: the three writing tasks with
+timer and word counter, and the three speaking tasks recorded with the exam time limits.
+
+Vocabulary is reviewed with spaced repetition (FSRS). A word is first recognised (multiple choice, matching, fill-in-the-blank
+choice), then typed (dictation, meaning → French, fill in the blank), all graded automatically. A wrong answer sends it back
+to recognition questions before it is typed again. Everything is stored on the phone.
 
 ## Run it on your iPhone
 
@@ -72,6 +78,6 @@ npm run typecheck   # TypeScript
 npm test            # unit tests (node --test, needs Node 22+)
 ```
 
-Tests sit next to the code they check (`*.test.ts`). `src/data/content.test.ts` checks the built-in content: unique ids, every question has a valid answer, every tâche is covered. Run `npm test` after adding words or questions. Once `.github/workflows/test.yml` is added, GitHub runs the type check and the tests on every pull request and shows a red ✗ if something broke.
+Tests sit next to the code they check (`*.test.ts`). `src/data/content.test.ts` checks the built-in content: unique ids, every question has a valid answer, every tâche is covered. Run `npm test` after adding words or questions. GitHub runs the type check, the tests and `scripts/e2e/fold.cjs` (main buttons visible without scrolling) on every pull request.
 
 Code lives in `src/`: screens in `src/app/` (Expo Router), content in `src/data/`, storage and scheduling in `src/lib/`.

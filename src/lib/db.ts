@@ -6,6 +6,7 @@ import { currentLevel, type Attempt, type Level, type LevelState } from './level
 import { dayKey, newWordsCutoff, wordTiers, type Session, type WordTiers } from './stats';
 import { dailyVocabProgress, newWordAllowance, type DailyVocab } from './plan';
 import type { NumberAnswer } from './numberDrill';
+import type { GrammarAnswer } from './grammarPlan';
 import type { ErrorType, WordMistake } from './wordMistakes';
 import type { CategoryId } from './numbers';
 
@@ -13,8 +14,7 @@ export const DB_NAME = 'jenesaisquiz.db';
 export const NEW_CARDS_PER_DAY = 25;
 
 export type Skill = 'vocab' | 'listening' | 'reading' | 'writing' | 'speaking';
-// A step of the daily plan. Shadowing is a speaking exercise with its own daily step.
-export type StepId = Skill | 'shadowing';
+// Repeating after a model is logged as speaking, with this in front of the item id.
 export const SHADOWING_PREFIX = 'sh-';
 
 // `streak` and `missed` come from the word's past answers and decide which exercise it gets (see exerciseFor).
@@ -164,6 +164,21 @@ export async function migrate(db: SQLiteDatabase) {
       );
       CREATE INDEX IF NOT EXISTS word_mistakes_created ON word_mistakes (created_at);
       PRAGMA user_version = 8;
+    `);
+  }
+  if (user_version < 9) {
+    // Answers to the grammar drills (src/data/grammar/drills.ts): which rule to teach next, and which old
+    // ones to ask again, is worked out from them (see grammarPlan.ts).
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS grammar_answers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        rule_id TEXT NOT NULL,
+        drill INTEGER NOT NULL,
+        correct INTEGER NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS grammar_answers_rule ON grammar_answers (rule_id);
+      PRAGMA user_version = 9;
     `);
   }
   await seedCards(db);
@@ -343,7 +358,7 @@ export async function getStudyQueue(db: SQLiteDatabase): Promise<ReviewCard[]> {
   const now = Date.now();
   // Review cards due any time today count as today's (a card reviewed yesterday at 18:00 is due at 18:00
   // today), so they can be done in the morning. Cards in learning steps are always listed, even before
-  // they are due, so the Cards tab can count down to them (studyQueue only shows them at their due time)
+  // they are due, so the Vocabulaire page can count down to them (studyQueue only shows them at their due time)
   // instead of saying « C'est tout » after the app was closed and opened again.
   const due = await db.getAllAsync<CardRow>(
     'SELECT * FROM cards WHERE reps > 0 AND (due <= ? OR (state = ? AND due < ?) OR state IN (?, ?)) ORDER BY due',
@@ -354,6 +369,12 @@ export async function getStudyQueue(db: SQLiteDatabase): Promise<ReviewCard[]> {
     .sort((a, b) => newCardOrder(a.id) - newCardOrder(b.id) || a.id.localeCompare(b.id))
     .slice(0, await newCardsLeftToday(db));
   return withVocab(db, [...due, ...fresh]);
+}
+
+// One card with its word and history, for a step of the guided lesson.
+export async function getReviewCard(db: SQLiteDatabase, id: string): Promise<ReviewCard | null> {
+  const row = await db.getFirstAsync<CardRow>('SELECT * FROM cards WHERE id = ?', id);
+  return row ? (await withVocab(db, [row]))[0] ?? null : null;
 }
 
 // Words already met, for the other pairs of a matching question.
@@ -407,23 +428,12 @@ export async function saveReview(db: SQLiteDatabase, row: CardRow, wasNew: boole
   );
 }
 
-// `counts` is false for attempts too short to count toward the daily plan (e.g. a 10-second recording).
+// `counts` is false for attempts too short to count as a finished task (e.g. a 10-second recording).
 export async function logAttempt(db: SQLiteDatabase, skill: Skill, itemId: string, score: number, total: number, counts = true) {
   await db.runAsync(
     'INSERT INTO attempts (skill, item_id, score, total, created_at, counts) VALUES (?, ?, ?, ?, ?, ?)',
     skill, itemId, score, total, Date.now(), counts ? 1 : 0,
   );
-}
-
-// Per daily step, how many attempts done today count toward the plan. Shadowing sessions are
-// speaking attempts with an 'sh-' item id; they count toward their own step, not the speaking one.
-export async function getTodayCounts(db: SQLiteDatabase): Promise<Partial<Record<StepId, number>>> {
-  const rows = await db.getAllAsync<{ step: StepId; n: number }>(
-    `SELECT CASE WHEN skill = 'speaking' AND item_id LIKE '${SHADOWING_PREFIX}%' THEN 'shadowing' ELSE skill END AS step,
-       SUM(counts) AS n FROM attempts WHERE created_at >= ? GROUP BY step`,
-    startOfToday(),
-  );
-  return Object.fromEntries(rows.map((r) => [r.step, r.n]));
 }
 
 // For speaking: which tasks already have a counted recording today.
@@ -531,4 +541,13 @@ export async function logNumberAnswer(
 // Every number dictation answer, oldest first.
 export async function getNumberHistory(db: SQLiteDatabase): Promise<NumberAnswer[]> {
   return db.getAllAsync<NumberAnswer>('SELECT category, score, created_at AS at FROM number_answers ORDER BY created_at, id');
+}
+
+export async function logGrammarAnswer(db: SQLiteDatabase, ruleId: string, drill: number, correct: boolean) {
+  await db.runAsync('INSERT INTO grammar_answers (rule_id, drill, correct, created_at) VALUES (?, ?, ?, ?)', ruleId, drill, correct ? 1 : 0, Date.now());
+}
+
+// Every grammar drill answer, oldest first.
+export async function getGrammarAnswers(db: SQLiteDatabase): Promise<GrammarAnswer[]> {
+  return db.getAllAsync<GrammarAnswer>('SELECT rule_id AS ruleId, drill, correct, created_at AS at FROM grammar_answers ORDER BY created_at, id');
 }

@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { TaskTabs } from '../../components/TaskTabs';
-import { Body, Button, Card, Footer, H2, Row, Screen, tint } from '../../components/ui';
+import { SpeakBar } from '../../components/SpeakBar';
+import { Body, Button, Card, Footer, H2, Row, Screen, tint, QuietButton } from '../../components/ui';
 import { DIALOGUES, type Dialogue } from '../../data/dialogues';
 import { getItemsDoneToday, logAttempt, pickNextItem } from '../../lib/db';
 import { useStudyTimer } from '../../lib/useStudyTimer';
@@ -100,7 +101,7 @@ export default function DialogueScreen() {
             <Text style={styles.goalText}>{current.goal}</Text>
             {current.hints.slice(0, hints).map((h, i) => (
               <Text key={i} style={styles.hint}>
-                💡 {h}
+                {h}
               </Text>
             ))}
           </Card>
@@ -117,35 +118,20 @@ export default function DialogueScreen() {
 
           {/* The actions stay pinned at the bottom, however long the conversation gets. */}
           <Footer>
-            {rec.isRecording ? (
-              <Button
-                title={`■ Arrêter (${Math.round(rec.seconds)} s)`}
-                color={t.colors.red}
-                onPress={() => rec.stop({ kind: 'dialogue', itemId: dialogue.id, title: `${dialogue.title} · ${current.goal}`, text: current.model })}
-              />
-            ) : rec.uri ? (
-              <>
+            <SpeakBar
+              rec={rec}
+              start="Je réponds"
+              nextTitle={turn + 1 < dialogue.turns.length ? 'Continuer' : 'Terminer'}
+              onStop={() => rec.stop({ kind: 'dialogue', itemId: dialogue.id, title: `${dialogue.title} · ${current.goal}`, text: current.model })}
+              onModel={() => speakFr(current.model)}
+              onNext={next}
+              help={
                 <Row>
-                  <Button title="▶︎ Me réécouter" variant="outline" onPress={rec.playMine} />
-                  <Button title="● Réessayer" variant="outline" color={t.colors.red} onPress={rec.start} />
+                  {current.examiner ? <QuietButton title="Réécouter" icon="volume-medium" onPress={() => speakFr(current.examiner!)} /> : null}
+                  <QuietButton title="Indice" icon="bulb-outline" disabled={hints >= current.hints.length} onPress={() => setHints(hints + 1)} />
                 </Row>
-                <Button title={turn + 1 < dialogue.turns.length ? 'Continuer →' : 'Terminer'} onPress={next} />
-              </>
-            ) : (
-              <>
-                <Row>
-                  {current.examiner ? <Button title="🔊 Réécouter" variant="outline" onPress={() => speakFr(current.examiner!)} /> : null}
-                  <Button
-                    title="💡 Indice"
-                    variant="outline"
-                    color={t.colors.amber}
-                    disabled={hints >= current.hints.length}
-                    onPress={() => setHints(hints + 1)}
-                  />
-                </Row>
-                <Button title="● Répondre" color={t.colors.red} onPress={rec.start} />
-              </>
-            )}
+              }
+            />
           </Footer>
         </>
       )}

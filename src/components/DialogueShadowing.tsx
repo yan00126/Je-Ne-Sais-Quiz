@@ -2,19 +2,19 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { TaskTabs } from './TaskTabs';
-import { Body, Button, Card, Footer, H2, Row, Screen } from './ui';
+import { SpeakBar } from './SpeakBar';
+import { Body, Button, Card, Footer, H2, Screen, QuietButton } from './ui';
 import { DIALOGUES, shadowingLines, type Dialogue } from '../data/dialogues';
 import { SHADOWING_PREFIX, getItemsDoneToday, logAttempt, pickNextItem } from '../lib/db';
 import { useStudyTimer } from '../lib/useStudyTimer';
 import { speakFr, useRecording } from '../lib/useRecording';
-import { makeStyles, useTheme } from '../theme/ThemeProvider';
+import { makeStyles } from '../theme/ThemeProvider';
 
 const itemId = (d: Dialogue) => `${SHADOWING_PREFIX}${d.id}`;
 
 // Shadowing a TCF dialogue: listen to a sentence from a model answer, repeat it out loud, record
 // yourself, then compare.
 export function DialogueShadowing({ header }: { header?: ReactNode }) {
-  const t = useTheme();
   const styles = useStyles();
   const db = useSQLiteContext();
   const [dialogue, setDialogue] = useState<Dialogue>(DIALOGUES[0]);
@@ -88,33 +88,25 @@ export function DialogueShadowing({ header }: { header?: ReactNode }) {
             {showText ? <Text style={styles.line}>{line}</Text> : <Text style={styles.hidden}>Texte masqué : écoutez bien !</Text>}
             <View style={styles.row}>
               <View style={{ flex: 1 }}>
-                <Button title="🔊 Écouter" variant="outline" onPress={() => speakFr(line)} />
+                <Button title="Écouter" icon="volume-medium" variant="outline" onPress={() => speakFr(line)} />
               </View>
               <View style={{ flex: 1 }}>
-                <Button title="🐢 Lentement" variant="outline" onPress={() => speakFr(line, true)} />
+                <Button title="Ralenti" icon="play-back" variant="outline" onPress={() => speakFr(line, true)} />
               </View>
             </View>
-            <Button title={showText ? 'Masquer le texte' : 'Afficher le texte'} variant="outline" color={t.colors.muted} onPress={() => setShowText(!showText)} />
           </Card>
 
           {/* Pinned at the bottom: record, compare, next. */}
           <Footer>
-            {rec.uri && !rec.isRecording && (
-              <Row>
-                <Button title="▶︎ Me réécouter" variant="outline" onPress={rec.playMine} />
-                <Button title="🔊 Original" variant="outline" onPress={() => speakFr(line)} />
-              </Row>
-            )}
-            {rec.isRecording ? (
-              <Button title={`■ Arrêter (${Math.round(rec.seconds)} s)`} color={t.colors.red} onPress={() => rec.stop({ kind: 'shadowing', itemId: dialogue.id, title: dialogue.title, text: line })} />
-            ) : rec.uri ? (
-              <Row>
-                <Button title="● Encore" variant="outline" color={t.colors.red} onPress={rec.start} />
-                <Button title={index + 1 < lines.length ? 'Suivante →' : 'Terminer'} onPress={next} />
-              </Row>
-            ) : (
-              <Button title="● Répéter" color={t.colors.red} onPress={rec.start} />
-            )}
+            <SpeakBar
+              rec={rec}
+              start="Je répète"
+              nextTitle={index + 1 < lines.length ? 'Phrase suivante' : 'Terminer'}
+              onStop={() => rec.stop({ kind: 'shadowing', itemId: dialogue.id, title: dialogue.title, text: line })}
+              onModel={() => speakFr(line)}
+              onNext={next}
+              help={<QuietButton title={showText ? 'Masquer le texte' : 'Afficher le texte'} icon={showText ? 'eye-off-outline' : 'eye-outline'} onPress={() => setShowText(!showText)} />}
+            />
           </Footer>
         </>
       )}

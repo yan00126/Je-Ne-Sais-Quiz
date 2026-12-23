@@ -4,10 +4,11 @@ import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Skill } from '../lib/db';
+import { setSoundEnabled, soundEnabled } from '../lib/feedback';
 import { formatMinutes, type Day, type WordTiers } from '../lib/stats';
 import { makeStyles, useTheme } from '../theme/ThemeProvider';
 import { StudyTimeCard, WordsCard } from './StatsCards';
-import { Mimi } from './TodayViews';
+import { Mimi } from './Mimi';
 import { Body, Screen, Sheet, tap } from './ui';
 
 // One row per TCF skill: time spent, its share of the four, and how it went.
@@ -72,6 +73,7 @@ function SettingsButton({ links: items }: { links: Link[] }) {
   const t = useTheme();
   const s = useShared();
   const [open, setOpen] = useState(false);
+  const [sound, setSound] = useState(soundEnabled);
   return (
     <>
       <Pressable
@@ -109,6 +111,25 @@ function SettingsButton({ links: items }: { links: Link[] }) {
               <Ionicons name="chevron-forward" size={20} color={t.colors.muted} />
             </Pressable>
           ))}
+          <Pressable
+            accessibilityRole="switch"
+            accessibilityState={{ checked: sound }}
+            onPress={() => {
+              tap();
+              setSoundEnabled(!sound);
+              setSound(!sound);
+            }}
+            style={({ pressed }) => [s.listRow, s.listSep, pressed && { backgroundColor: t.colors.soft }]}
+          >
+            <View style={s.listIcon}>
+              <Ionicons name={sound ? 'notifications-outline' : 'notifications-off-outline'} size={20} color={t.colors.accentText} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.listTitle}>Sons des réponses</Text>
+              <Text style={s.listDetail}>{sound ? 'Activés' : 'Désactivés'}</Text>
+            </View>
+            <Ionicons name={sound ? 'checkbox' : 'square-outline'} size={24} color={sound ? t.colors.accentText : t.colors.muted} />
+          </Pressable>
         </View>
       </Sheet>
     </>
@@ -162,9 +183,9 @@ export function ProgressBonbon(d: ProgressData) {
       <View style={s.hello}>
         <Mimi size={56} />
         <View style={{ flex: 1 }}>
-          <Text style={s.title}>Tes progrès</Text>
+          <Text style={s.title}>Vos progrès</Text>
           <Text style={s.sub}>
-            {d.streak > 1 ? `Déjà ${d.streak} jours de suite, continue !` : d.streak === 1 ? 'Une journée de faite, on recommence demain !' : 'Un exercice et ta série commence !'}
+            {d.streak > 1 ? `Déjà ${d.streak} jours de suite, continuez !` : d.streak === 1 ? 'Une journée de faite, on recommence demain !' : 'Un exercice et votre série commence !'}
           </Text>
         </View>
         <SettingsButton links={settings} />
@@ -189,9 +210,9 @@ export function ProgressBonbon(d: ProgressData) {
         <BonbonRow key={l.title} link={l} />
       ))}
 
-      <StudyTimeCard days={d.days} streak={d.streak} tracking={d.tracking} title="Ta semaine" hideStats />
+      <StudyTimeCard days={d.days} streak={d.streak} tracking={d.tracking} title="Votre semaine" hideStats />
 
-      <Text style={s.section}>Tes 4 épreuves</Text>
+      <Text style={s.section}>Vos 4 épreuves</Text>
       <Text style={s.note}>Au TCF, elles comptent autant : vise environ 25 % du temps pour chacune.</Text>
       <View style={s.grid}>
         {d.skills.map((r) => {
@@ -468,7 +489,7 @@ export function ProgressMetro(d: ProgressData) {
       <View style={s.hello}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={s.kicker}>Tableau de bord</Text>
-          <Text style={s.title}>Tes progrès</Text>
+          <Text style={s.title}>Vos progrès</Text>
         </View>
         <View style={s.ticket}>
           <Ionicons name="ticket-outline" size={18} color={t.colors.onCta} />

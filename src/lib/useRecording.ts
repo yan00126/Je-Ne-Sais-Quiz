@@ -23,7 +23,25 @@ export function useRecording() {
   // Bumped on every new take or reset, so a late save doesn't bring back a cleared take.
   const take = useRef(0);
 
+  const [starting, setStarting] = useState(false);
+  const busy = useRef(false);
+
+  // A second tap while the microphone is opening does nothing.
   async function start() {
+    if (busy.current || state.isRecording) return;
+    busy.current = true;
+    setStarting(true);
+    try {
+      await open();
+    } catch {
+      Alert.alert('Micro indisponible', 'L’enregistrement n’a pas pu commencer. Fermez les autres applis qui utilisent le micro, puis réessayez.');
+    } finally {
+      busy.current = false;
+      setStarting(false);
+    }
+  }
+
+  async function open() {
     const { granted } = await requestRecordingPermissionsAsync();
     if (!granted) {
       Alert.alert('Micro non autorisé', 'Autorisez le micro dans Réglages pour vous enregistrer.');
@@ -63,7 +81,7 @@ export function useRecording() {
     setUri(null);
   }
 
-  return { isRecording: state.isRecording, seconds: state.durationMillis / 1000, uri, start, stop, playMine, reset };
+  return { isRecording: state.isRecording, starting, seconds: state.durationMillis / 1000, uri, start, stop, playMine, reset };
 }
 
 export { speakFr } from './speech';

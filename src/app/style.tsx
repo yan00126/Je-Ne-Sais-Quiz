@@ -3,7 +3,7 @@ import { Body, H1, Screen, tap } from '../components/ui';
 import { makeStyles, useSetTheme, useTheme } from '../theme/ThemeProvider';
 import { THEME_ORDER, THEMES, type ThemeId } from '../theme/themes';
 
-// « Ton style »: pick one of the three looks. It applies at once; the plan and progress don't change.
+// « Votre style »: pick one of the three looks. It applies at once; the plan and progress don't change.
 export default function StylePicker() {
   const t = useTheme();
   const setTheme = useSetTheme();
@@ -11,8 +11,8 @@ export default function StylePicker() {
   return (
     <Screen>
       <View style={{ gap: 6 }}>
-        <H1>Ton style</H1>
-        <Body muted>Change l’apparence de l’appli. Ton plan et tes progrès ne bougent pas.</Body>
+        <H1>Votre style</H1>
+        <Body muted>Changez l’apparence de l’appli. Vos leçons et vos progrès ne bougent pas.</Body>
       </View>
       {THEME_ORDER.map((id) => {
         const selected = t.id === id;
