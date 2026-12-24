@@ -128,7 +128,7 @@ test('sentences to repeat are complete and short', () => {
 });
 
 test('tapping help rebuilds the text exactly, without overlaps', () => {
-  for (const d of [...READING, ...LISTENING].slice(0, 30)) {
+  for (const d of [...READING, ...LISTENING]) {
     const parts = glossText(d, STARTER_VOCAB);
     assert.equal(parts.map((p) => p.text).join(''), d.text);
     const ids = parts.flatMap((p) => p.id ?? []);
@@ -136,9 +136,9 @@ test('tapping help rebuilds the text exactly, without overlaps', () => {
   }
 });
 
-test('the sentence with the answer is found from the explanation, for the audio written with this rebuild', () => {
+test('the sentence with the answer is found from the explanation, for every document written with this rebuild', () => {
   const misses: string[] = [];
-  const questions = LISTENING.filter((d) => Number(d.id.slice(1)) >= 24).flatMap((d) => d.questions.map((q) => ({ d, q })));
+  const questions = [...LISTENING.filter((d) => d.id >= 'l024'), ...READING.filter((d) => d.id >= 'r041')].flatMap((d) => d.questions.map((q) => ({ d, q })));
   for (const { d, q } of questions) if (!evidence(d.text, q.explanation)) misses.push(`${d.id} ${q.prompt}`);
   assert.deepEqual(misses, []);
   assert.equal(evidence('Bonjour. Il pleut.', undefined), null);

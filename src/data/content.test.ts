@@ -8,6 +8,7 @@ import { STARTER_VOCAB } from './vocab.ts';
 import { DIALOGUES } from './dialogues.ts';
 import { LEVELS, WINDOW } from '../lib/level.ts';
 import { gradeAnswer, makeCloze } from '../lib/answer.ts';
+import { glossText } from '../lib/lesson.ts';
 
 function assertUniqueIds(name: string, items: { id: string }[]) {
   const seen = new Set<string>();
@@ -46,13 +47,31 @@ function checkComprehension(name: string, items: ComprehensionItem[]) {
 test('reading items have valid questions', () => checkComprehension('READING', READING));
 test('listening items have valid questions', () => checkComprehension('LISTENING', LISTENING));
 
-test('every listening level has enough documents to move up from', () => {
-  // Listening only serves your current level; with fewer documents than the decision window
-  // you would hear the same ones over and over before the app could judge you.
-  for (const level of LEVELS) {
-    const n = LISTENING.filter((i) => i.level === level).length;
-    assert.ok(n >= WINDOW, `only ${n} ${level} listening documents, need at least ${WINDOW}`);
+test('every level has enough documents not to hear the same ones again soon', () => {
+  // A lesson uses one of each a day, and A2 is left quickly: about six weeks of B1 and of B2 without a repeat.
+  const enough = { A2: 20, B1: 40, B2: 40 };
+  for (const [name, items] of [['listening', LISTENING], ['reading', READING]] as const) {
+    for (const level of LEVELS) {
+      const n = items.filter((i) => i.level === level).length;
+      assert.ok(n >= enough[level] && n >= WINDOW, `only ${n} ${level} ${name} documents`);
+    }
   }
+});
+
+// Documents from l044 and r041 on were written to these rules.
+const recent = [...LISTENING.filter((i) => i.id >= 'l044'), ...READING.filter((i) => i.id >= 'r041')];
+
+test('the right answer does not stand out as the longest choice', () => {
+  const questions = recent.flatMap((i) => i.questions);
+  const longest = questions.filter((q) => q.choices.every((c, k) => k === q.answer || c.length < q.choices[q.answer].length)).length;
+  assert.ok(longest / questions.length < 0.35, `${longest} of ${questions.length} right answers are the longest`);
+  for (const q of questions) assert.equal(q.choices.length, 4, q.prompt);
+});
+
+test('the documents contain at least half of the vocabulary cards', () => {
+  // New words are taught from the day's documents, so a card found in none of them is learned without a context.
+  const words = new Set([...LISTENING, ...READING].flatMap((d) => glossText(d, STARTER_VOCAB).flatMap((p) => p.id ?? [])));
+  assert.ok(words.size >= STARTER_VOCAB.length / 2, `${words.size} of ${STARTER_VOCAB.length}`);
 });
 
 test('the correct answer is not always in the same position', () => {

@@ -234,4 +234,310 @@ export const READING_A2: ComprehensionItem[] = [
       },
     ],
   },
+  {
+    id: 'r041',
+    level: 'A2',
+    title: 'Invitation',
+    text:
+      'Chers voisins, chères voisines,\n\n' +
+      'Le samedi 12 juin, nous fêtons l’anniversaire de notre fille dans le jardin, de 14 h à 19 h. ' +
+      'Il y aura de la musique : excusez-nous pour le bruit ! Vous êtes tous les bienvenus pour manger un morceau de gâteau. ' +
+      'S’il pleut, la fête aura lieu dans la salle de l’immeuble.\n\nN’achetez pas de cadeau, votre présence suffit.\n\n' +
+      'La famille Nguyen, appartement 4',
+    questions: [
+      {
+        prompt: 'Pourquoi la famille s’excuse-t-elle ?',
+        choices: ['À cause du bruit', 'À cause de la pluie', 'Parce qu’elle déménage', 'Parce que la salle est petite'],
+        answer: 0,
+        explanation: '« Il y aura de la musique : excusez-nous pour le bruit ! »',
+      },
+      {
+        prompt: 'Où sera la fête s’il pleut ?',
+        choices: ['Dans une salle de l’immeuble', 'Dans l’appartement 4', 'Dans le jardin, comme prévu, sous une tente', 'Elle sera annulée'],
+        answer: 0,
+        explanation: '« S’il pleut, la fête aura lieu dans la salle de l’immeuble. »',
+      },
+      {
+        prompt: 'Que doivent apporter les voisins ?',
+        choices: ['Rien', 'Un cadeau', 'Un gâteau', 'De la musique'],
+        answer: 0,
+        explanation: '« N’achetez pas de cadeau, votre présence suffit. »',
+      },
+    ],
+  },
+  {
+    id: 'r042',
+    level: 'A2',
+    title: 'Chambre à louer',
+    text:
+      'Grande chambre meublée à louer dans une maison calme, à dix minutes à pied de l’université. Lit, bureau et étagère fournis. ' +
+      'Cuisine et salle de bain partagées avec deux étudiantes. Internet et électricité compris. Prix : 650 $ par mois.\n\n' +
+      'Nous cherchons une personne propre et non-fumeuse. Les animaux ne sont pas acceptés.\n\nLibre le 1er septembre. ' +
+      'Pour visiter, envoyez un texto à Sophie : 555-0142.',
+    questions: [
+      {
+        prompt: 'Qu’est-ce qu’il faut partager ?',
+        choices: ['La cuisine', 'La chambre', 'Le bureau', 'L’étagère'],
+        answer: 0,
+        explanation: '« Cuisine et salle de bain partagées avec deux étudiantes. »',
+      },
+      {
+        prompt: 'Qui ne peut pas louer cette chambre ?',
+        choices: ['Une personne qui a un chat', 'Une étudiante', 'Une personne qui n’a pas de meubles', 'Une personne qui travaille'],
+        answer: 0,
+        explanation: '« Les animaux ne sont pas acceptés. »',
+      },
+      {
+        prompt: 'Comment faut-il contacter Sophie ?',
+        choices: ['Par message sur son téléphone', 'Par courriel', 'En allant directement à la maison', 'À l’université'],
+        answer: 0,
+        explanation: '« Pour visiter, envoyez un texto à Sophie ». Un texto = un message écrit sur le téléphone.',
+      },
+    ],
+  },
+  {
+    id: 'r043',
+    level: 'A2',
+    title: 'Navette de l’aéroport',
+    text:
+      'Navette centre-ville – aéroport\n\nDépart toutes les 30 minutes, de 4 h à 23 h. Durée du trajet : environ 45 minutes. ' +
+      'À l’heure de pointe, prévoyez 20 minutes de plus.\n\nAller simple : 11 $. Gratuit pour les enfants de moins de 5 ans. ' +
+      'Payez par carte de crédit ou de débit : le chauffeur n’accepte pas l’argent en espèces.\n\nDeux bagages maximum par voyageur.',
+    questions: [
+      {
+        prompt: 'Combien de temps dure le trajet à l’heure de pointe ?',
+        choices: ['Plus d’une heure', 'Environ 30 minutes', '45 minutes', '20 minutes'],
+        answer: 0,
+        explanation: '« À l’heure de pointe, prévoyez 20 minutes de plus. » 45 + 20 = 65 minutes.',
+      },
+      {
+        prompt: 'Comment peut-on payer ?',
+        choices: ['Par carte seulement', 'En espèces seulement', 'Par carte ou en espèces', 'Avec un chèque'],
+        answer: 0,
+        explanation: '« Le chauffeur n’accepte pas l’argent en espèces. »',
+      },
+      {
+        prompt: 'Pour qui la navette est-elle gratuite ?',
+        choices: ['Pour un enfant de 4 ans', 'Pour un étudiant', 'Pour une personne âgée', 'Pour un enfant de 6 ans'],
+        answer: 0,
+        explanation: '« Gratuit pour les enfants de moins de 5 ans. »',
+      },
+    ],
+  },
+  {
+    id: 'r044',
+    level: 'A2',
+    title: 'Un courriel de remerciement',
+    text:
+      'Bonjour Madame Roy,\n\nJe veux vous remercier pour votre aide. ' +
+      'Grâce à vous, j’ai trouvé un emploi dans un café près de chez moi ! Je commence lundi, à temps partiel. ' +
+      'J’étais très stressé pendant la rencontre, mais la patronne est sympathique.\n\nEst-ce que je peux garder mon cours du soir ? ' +
+      'Je travaille seulement le matin.\n\nÀ bientôt,\nAndrés',
+    questions: [
+      {
+        prompt: 'Pourquoi Andrés écrit-il ?',
+        choices: ['Pour dire merci', 'Pour demander un emploi', 'Pour s’excuser d’une absence', 'Pour quitter son cours'],
+        answer: 0,
+        explanation: '« Je veux vous remercier pour votre aide. »',
+      },
+      {
+        prompt: 'Quand travaille-t-il ?',
+        choices: ['Le matin', 'Le soir', 'Toute la journée', 'La fin de semaine'],
+        answer: 0,
+        explanation: '« Je travaille seulement le matin. »',
+      },
+      {
+        prompt: 'Que veut-il continuer ?',
+        choices: ['Son cours de français du soir', 'Sa recherche d’emploi', 'Son ancien travail', 'Ses rencontres avec la patronne'],
+        answer: 0,
+        explanation: '« Est-ce que je peux garder mon cours du soir ? »',
+      },
+    ],
+  },
+  {
+    id: 'r045',
+    level: 'A2',
+    title: 'Recette : soupe aux légumes',
+    text:
+      'Une recette facile et pas chère, pour quatre personnes\n\nCoupez deux carottes, deux pommes de terre et un oignon. ' +
+      'Faites cuire l’oignon cinq minutes dans un peu d’huile. Ajoutez les autres légumes et un litre d’eau. ' +
+      'Laissez cuire 25 minutes, puis ajoutez du sel.\n\nConseil : cette soupe est encore meilleure le lendemain. ' +
+      'Vous pouvez la garder trois jours au réfrigérateur ou la mettre au congélateur.',
+    questions: [
+      {
+        prompt: 'Que faut-il faire cuire en premier ?',
+        choices: ['L’oignon', 'Les carottes', 'Les pommes de terre', 'Tous les légumes ensemble'],
+        answer: 0,
+        explanation: '« Faites cuire l’oignon cinq minutes dans un peu d’huile. » On ajoute ensuite les autres légumes.',
+      },
+      {
+        prompt: 'Quand faut-il mettre le sel ?',
+        choices: ['À la fin', 'Avec l’eau', 'Avec l’oignon', 'Le lendemain'],
+        answer: 0,
+        explanation: '« Laissez cuire 25 minutes, puis ajoutez du sel. »',
+      },
+      {
+        prompt: 'Quand la soupe est-elle la meilleure ?',
+        choices: ['Le jour suivant', 'Tout de suite', 'Après trois jours', 'Quand elle est froide'],
+        answer: 0,
+        explanation: '« Cette soupe est encore meilleure le lendemain. » Le lendemain = le jour suivant.',
+      },
+    ],
+  },
+  {
+    id: 'r046',
+    level: 'A2',
+    title: 'Spectacle de musique',
+    text:
+      'Concert gratuit au parc !\n\nLa ville vous invite à un spectacle de musique le vendredi 8 août, à 20 h. ' +
+      'Une chanteuse et trois musiciens de la région joueront des chansons d’ici et d’ailleurs.\n\n' +
+      'Apportez votre chaise ou une couverture. Un camion vendra des boissons et de la crème glacée. ' +
+      'Le stationnement est limité : venez à vélo ou en autobus.\n\nEn cas d’orage, le concert aura lieu à l’aréna.',
+    questions: [
+      {
+        prompt: 'Combien coûte le billet ?',
+        choices: ['Rien', 'Huit dollars', 'Vingt dollars', 'Le prix d’une boisson'],
+        answer: 0,
+        explanation: '« Concert gratuit au parc ! »',
+      },
+      {
+        prompt: 'Que faut-il apporter ?',
+        choices: ['De quoi s’asseoir', 'Son repas', 'Un instrument', 'Un billet'],
+        answer: 0,
+        explanation: '« Apportez votre chaise ou une couverture. »',
+      },
+      {
+        prompt: 'Pourquoi conseille-t-on de venir en autobus ?',
+        choices: [
+          'Il y a peu de places pour les voitures',
+          'L’autobus est gratuit',
+          'Le parc est loin',
+          'La rue du parc est fermée aux voitures le vendredi',
+        ],
+        answer: 0,
+        explanation: '« Le stationnement est limité : venez à vélo ou en autobus. »',
+      },
+    ],
+  },
+  {
+    id: 'r047',
+    level: 'A2',
+    title: 'Règles du camping',
+    text:
+      'Bienvenue au camping du Lac !\n\n– Arrivée après 15 h, départ avant 11 h.\n– Pas de bruit entre 22 h et 7 h.\n' +
+      '– Les feux sont permis seulement aux endroits prévus.\n' +
+      '– Ne laissez pas de nourriture dehors : il y a des ours dans la région.\n– Gardez votre chien en laisse.\n\n' +
+      'Les douches sont près de l’accueil. Une urgence la nuit ? Appelez le 555-0199.',
+    questions: [
+      {
+        prompt: 'À quelle heure faut-il partir ?',
+        choices: ['Au plus tard à 11 h', 'Après 15 h', 'Le matin, avant 7 h', 'À 22 h'],
+        answer: 0,
+        explanation: '« Arrivée après 15 h, départ avant 11 h. »',
+      },
+      {
+        prompt: 'Pourquoi ne faut-il pas laisser de nourriture dehors ?',
+        choices: ['À cause des animaux sauvages', 'À cause de la pluie pendant la nuit', 'À cause des feux', 'À cause des chiens'],
+        answer: 0,
+        explanation: '« Ne laissez pas de nourriture dehors : il y a des ours dans la région. »',
+      },
+      {
+        prompt: 'Qu’est-ce qui est permis ?',
+        choices: ['Venir avec son chien', 'Faire un feu partout', 'Écouter de la musique à minuit', 'Arriver le matin'],
+        answer: 0,
+        explanation: '« Gardez votre chien en laisse » : les chiens sont donc acceptés.',
+      },
+    ],
+  },
+  {
+    id: 'r048',
+    level: 'A2',
+    title: 'Comment prendre ce médicament',
+    text:
+      'Sirop contre la toux – Adultes et enfants de plus de 6 ans\n\nAdultes : deux cuillères, trois fois par jour. ' +
+      'Enfants : une cuillère, trois fois par jour. Ne prenez pas ce médicament plus de cinq jours. ' +
+      'Si la toux continue, consultez un médecin.\n\nAttention : ce sirop peut donner envie de dormir. ' +
+      'Ne conduisez pas après une dose. Gardez-le loin des enfants.',
+    questions: [
+      {
+        prompt: 'Combien de cuillères un enfant de 8 ans peut-il prendre par jour ?',
+        choices: ['Trois', 'Une', 'Deux', 'Six'],
+        answer: 0,
+        explanation: 'Pour les enfants : « une cuillère, trois fois par jour ». Cela fait trois par jour.',
+      },
+      {
+        prompt: 'Que faut-il faire si on tousse encore après cinq jours ?',
+        choices: ['Voir un médecin', 'Doubler la dose', 'Continuer le sirop', 'Attendre une semaine'],
+        answer: 0,
+        explanation: '« Si la toux continue, consultez un médecin. »',
+      },
+      {
+        prompt: 'Pourquoi ne faut-il pas conduire ?',
+        choices: ['Le sirop peut endormir', 'Le sirop donne mal à la tête', 'Le sirop fait tousser', 'Le sirop contient de l’alcool'],
+        answer: 0,
+        explanation: '« Ce sirop peut donner envie de dormir. »',
+      },
+    ],
+  },
+  {
+    id: 'r049',
+    level: 'A2',
+    title: 'Avis sur un restaurant',
+    text:
+      'Note : 4 sur 5 – Bonne adresse !\n\nNous sommes allés dans ce restaurant samedi avec un couple d’amis. ' +
+      'Les plats étaient délicieux et l’équipe était très gentille avec notre bébé. ' +
+      'Par contre, nous avons attendu 40 minutes, même avec une réservation. ' +
+      'L’addition était raisonnable : 95 $ pour quatre adultes.\n\n' +
+      'Nous allons y retourner, mais plutôt en semaine, quand c’est plus calme.\n\nMarc et Julie',
+    questions: [
+      {
+        prompt: 'Qu’est-ce que les clients n’ont pas aimé ?',
+        choices: ['L’attente', 'Les plats', 'Le prix', 'L’équipe'],
+        answer: 0,
+        explanation: '« Par contre, nous avons attendu 40 minutes, même avec une réservation. »',
+      },
+      {
+        prompt: 'Que pensent-ils du prix ?',
+        choices: ['Il est correct', 'Il est trop élevé', 'Il a augmenté', 'Ils n’en parlent pas'],
+        answer: 0,
+        explanation: '« L’addition était raisonnable ». Raisonnable = correct, pas trop cher.',
+      },
+      {
+        prompt: 'Quand vont-ils revenir ?',
+        choices: ['Un jour de semaine', 'Samedi prochain', 'Jamais', 'Le dimanche midi'],
+        answer: 0,
+        explanation: '« Nous allons y retourner, mais plutôt en semaine ».',
+      },
+    ],
+  },
+  {
+    id: 'r050',
+    level: 'A2',
+    title: 'Ascenseur en panne',
+    text:
+      'À tous les locataires\n\nL’ascenseur ne fonctionne plus depuis hier soir. ' +
+      'Le technicien attend une pièce : la réparation est prévue jeudi. En attendant, utilisez l’escalier.\n\n' +
+      'Vous avez besoin d’aide pour monter vos sacs ou pour sortir ? Le concierge est disponible de 8 h à 17 h. ' +
+      'Sonnez à la porte 101.\n\nNous sommes désolés et nous vous remercions de votre patience.',
+    questions: [
+      {
+        prompt: 'Quand l’ascenseur fonctionnera-t-il ?',
+        choices: ['Jeudi, en principe', 'Ce soir', 'Demain matin', 'On ne sait pas du tout'],
+        answer: 0,
+        explanation: '« La réparation est prévue jeudi. »',
+      },
+      {
+        prompt: 'Pourquoi la réparation prend-elle du temps ?',
+        choices: ['Il manque une pièce', 'Le technicien est malade', 'Le concierge est absent', 'Cela coûte trop cher'],
+        answer: 0,
+        explanation: '« Le technicien attend une pièce ».',
+      },
+      {
+        prompt: 'Qui peut aider à porter les sacs ?',
+        choices: ['Le concierge', 'Le technicien', 'Les voisins', 'Le propriétaire'],
+        answer: 0,
+        explanation: '« Le concierge est disponible de 8 h à 17 h. »',
+      },
+    ],
+  },
 ];
