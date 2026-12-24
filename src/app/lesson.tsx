@@ -7,7 +7,7 @@ import { RepeatStep, RespondStep, SentenceStep, TranslateStep } from '../compone
 import { DrillStep, RuleStep } from '../components/lesson/GrammarSteps';
 import { LessonHeader } from '../components/lesson/LessonHeader';
 import type { StepApi } from '../components/lesson/parts';
-import { DoneStep, IntroStep } from '../components/lesson/StageSteps';
+import { DoneStep } from '../components/lesson/StageSteps';
 import { LearnStep, WordStep } from '../components/lesson/WordSteps';
 import { Mimi } from '../components/Mimi';
 import { Body, Button, Card, Screen } from '../components/ui';
@@ -19,7 +19,7 @@ import { IDLE_MS } from '../lib/stats';
 import { useStudyTimer } from '../lib/useStudyTimer';
 
 const SKILL: Record<LessonStep['kind'], Skill> = {
-  intro: 'vocab', word: 'vocab', learn: 'vocab', check: 'vocab', recall: 'vocab', done: 'vocab',
+  word: 'vocab', learn: 'vocab', check: 'vocab', recall: 'vocab', done: 'vocab',
   rule: 'writing', drill: 'writing', translate: 'writing', sentence: 'writing',
   listen: 'listening', dictation: 'listening', read: 'reading', question: 'reading',
   repeat: 'speaking', respond: 'speaking',
@@ -136,9 +136,8 @@ export default function LessonScreen() {
   const minutes = Math.max(1, Math.round((lesson.spent ?? 0) / 60));
   const lastTurn = !lesson.steps.some((s, i) => i > lesson.index && s.kind === 'respond');
   return (
-    <Screen key={shown.key} header={<LessonHeader lesson={lesson} onClose={close} />}>
+    <Screen key={shown.key} header={<LessonHeader lesson={lesson} stage={step.stage} onClose={close} />}>
       <Enter>
-        {step.kind === 'intro' && <IntroStep lesson={lesson} stage={step.stage} onNext={api.next} />}
         {step.kind === 'learn' && (
           <LearnStep
             step={step}
@@ -172,5 +171,5 @@ function Enter({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     Animated.timing(x, { toValue: 1, duration: 220, useNativeDriver: true }).start();
   }, [x]);
-  return <Animated.View style={{ gap: 16, opacity: x, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }}>{children}</Animated.View>;
+  return <Animated.View style={{ flexGrow: 1, gap: 16, opacity: x, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }] }}>{children}</Animated.View>;
 }

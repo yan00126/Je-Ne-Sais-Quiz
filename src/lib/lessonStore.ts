@@ -5,7 +5,7 @@ import { GRAMMAR } from '../data/grammar';
 import { drillsFor } from '../data/grammar/drills';
 import { SHADOW_SENTENCES } from '../data/shadowing';
 import { STARTER_VOCAB, type VocabItem } from '../data/vocab';
-import { getGrammarAnswers, getLevelState, getOpenMistakes, getStudyQueue, newCardOrder, newWordLimit, pickNextItem } from './db';
+import { getGrammarAnswers, getLevelState, getOpenMistakes, getStudyQueue, newCardOrder, pickNextItem } from './db';
 import { wordsOf } from './compare';
 import { dueDrills, nextRule, ruleStates } from './grammarPlan';
 import { buildLesson, NEW_PER_LESSON, OLD_DRILLS_PER_LESSON, type Lesson } from './lesson';
@@ -20,10 +20,17 @@ export async function loadLesson(db: SQLiteDatabase): Promise<Lesson | null> {
   const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', KEY);
   try {
     const l = row ? (JSON.parse(row.value) as Lesson) : null;
-    return l && l.day === dayKey(Date.now()) && Array.isArray(l.steps) ? l : null;
+    return l && l.day === dayKey(Date.now()) && Array.isArray(l.steps) ? withoutIntros(l) : null;
   } catch {
     return null;
   }
+}
+
+// A lesson started before the opening page of each stage was removed still holds those pages.
+function withoutIntros(l: Lesson): Lesson {
+  const intro = (s: { kind: string }) => s.kind === 'intro';
+  if (!l.steps.some(intro)) return l;
+  return { ...l, index: l.index - l.steps.slice(0, l.index).filter(intro).length, steps: l.steps.filter((s) => !intro(s)) };
 }
 
 export async function saveLesson(db: SQLiteDatabase, lesson: Lesson) {
@@ -32,10 +39,9 @@ export async function saveLesson(db: SQLiteDatabase, lesson: Lesson) {
 
 // Builds a lesson from what is due, what was missed and the learner's level. It is not saved yet.
 export async function createLesson(db: SQLiteDatabase, number = 1): Promise<Lesson> {
-  const [queue, mistakes, limit, oral, written, unseenRows, custom, grammar] = await Promise.all([
+  const [queue, mistakes, oral, written, unseenRows, custom, grammar] = await Promise.all([
     getStudyQueue(db),
     getOpenMistakes(db),
-    newWordLimit(db),
     getLevelState(db, 'listening', LISTENING),
     getLevelState(db, 'reading', READING),
     db.getAllAsync<{ id: string }>('SELECT id FROM cards WHERE reps = 0'),
@@ -62,10 +68,10 @@ export async function createLesson(db: SQLiteDatabase, number = 1): Promise<Less
     day: dayKey(now),
     now,
     number,
-    due: queue.filter((c) => c.reps > 0),
+    due: queue,
     mistakes: [...mistakes].reverse(),
     unseen: words,
-    newWords: newWordAllowance(limit.due, NEW_PER_LESSON),
+    newWords: newWordAllowance(queue.length, NEW_PER_LESSON),
     listening,
     reading,
     dialogue,

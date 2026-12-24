@@ -7,7 +7,7 @@ import { WRITING_TASKS, SPEAKING_TASKS } from './prompts.ts';
 import { STARTER_VOCAB } from './vocab.ts';
 import { DIALOGUES } from './dialogues.ts';
 import { LEVELS, WINDOW } from '../lib/level.ts';
-import { clozeReveal, gradeAnswer, makeCloze } from '../lib/answer.ts';
+import { gradeAnswer, makeCloze } from '../lib/answer.ts';
 
 function assertUniqueIds(name: string, items: { id: string }[]) {
   const seen = new Set<string>();
@@ -100,14 +100,13 @@ test('vocab clozes never leave a letter next to the blank', () => {
 });
 
 test('no vocab cloze shows an article twice', () => {
-  // The article stays in the sentence, so neither the blank's answer nor what is revealed may start with one.
+  // The article stays in the sentence, so the blank's answer may not start with one.
   const article = /^(?:(?:une|un|les|le|la|des)\s|l['’])/i;
   for (const v of STARTER_VOCAB) {
     const c = makeCloze(v.fr, v.example);
     if (!c) continue;
     const where = `${v.id} "${v.fr}"`;
     assert.ok(!article.test(c.answer), `${where}: blank answer "${c.answer}" starts with an article`);
-    assert.ok(!article.test(clozeReveal(v.fr, c).word), `${where}: revealed answer starts with an article`);
     assert.equal(gradeAnswer(c.answer, c.answer), 'correct', `${where}: its own answer isn't accepted`);
   }
 });

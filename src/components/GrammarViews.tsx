@@ -83,8 +83,8 @@ export const useGrammarList = makeStyles((t) => {
   return {
     list: {
       backgroundColor: t.colors.card,
-      borderWidth: brutal ? 2.5 : 1.5,
-      borderColor: brutal ? t.colors.ink : t.colors.border,
+      borderWidth: t.line.frame,
+      borderColor: t.colors.border,
       borderRadius: brutal ? 14 : 18,
       overflow: 'hidden',
     },
@@ -92,18 +92,17 @@ export const useGrammarList = makeStyles((t) => {
 });
 
 const useStyles = makeStyles((t) => {
-  const brutal = t.button === 'brutal';
   return {
     meta: { fontSize: 13, fontWeight: '600', color: t.colors.muted },
     rule: { fontSize: 17, lineHeight: 24, color: t.colors.ink },
-    example: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: t.colors.soft, borderRadius: brutal ? 8 : 12, padding: 10 },
+    example: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: t.colors.soft, borderRadius: t.radius.box, padding: 10 },
     fr: { fontSize: 16, fontWeight: '600', color: t.colors.ink },
     en: { fontSize: 14, color: t.colors.muted },
     pitfall: { gap: 4, borderLeftWidth: 4, borderLeftColor: t.colors.amber, paddingLeft: 10 },
     pitfallLabel: { fontSize: 13, fontWeight: '700', color: t.colors.amberText },
     pitfallText: { fontSize: 15, lineHeight: 21, color: t.colors.ink },
     row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
-    sep: { borderTopWidth: brutal ? 2 : 1, borderTopColor: brutal ? t.colors.ink : t.colors.border },
+    sep: { borderTopWidth: t.line.rule, borderTopColor: t.colors.border },
     rowTitle: { fontSize: 16, fontWeight: '700', color: t.colors.ink },
     rowDetail: { fontSize: 13, fontWeight: '600', color: t.colors.muted },
   };

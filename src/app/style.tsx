@@ -129,10 +129,10 @@ const useStyles = makeStyles((t) => ({
       : t.id === 'metro'
         ? { backgroundColor: t.colors.soft, borderColor: t.colors.accent }
         : { borderColor: t.colors.accent },
-  pressed: t.id === 'cahier' ? { boxShadow: `0px 0px 0px ${t.colors.ink}`, transform: [{ translateX: 4 }, { translateY: 4 }] } : { opacity: 0.85 },
+  pressed: t.pressed,
   thumb: { width: 88, height: 104, padding: 8 },
   name: { fontFamily: 'head', fontWeight: '800', fontSize: 20, color: t.colors.ink },
   tagline: { fontSize: 14, lineHeight: 19, fontWeight: '600', color: t.colors.muted },
   radio: { width: 26, height: 26, borderRadius: 13, borderWidth: 2.5, borderColor: t.colors.ink, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: t.id === 'cahier' ? t.colors.ink : t.colors.accent },
+  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: t.colors.mark },
 }));

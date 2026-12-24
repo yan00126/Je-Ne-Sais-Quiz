@@ -5,7 +5,7 @@ import { Mimi } from '../../components/Mimi';
 import { Today, type Extra, type TodayData } from '../../components/Today';
 import { Body, Button, Card, Screen } from '../../components/ui';
 import { LISTENING, READING } from '../../data/comprehension';
-import { getActiveDays, getDeckStats, getLevelState } from '../../lib/db';
+import { getActiveDays, getLevelState, getStudyQueue } from '../../lib/db';
 import { createLesson, loadLesson } from '../../lib/lessonStore';
 import { examTaskOfDay } from '../../lib/plan';
 import { streak } from '../../lib/stats';
@@ -23,9 +23,9 @@ export default function TodayScreen() {
       const saved = await loadLesson(db);
       const lesson = saved ?? (await createLesson(db));
       const now = Date.now();
-      const [days, deck, level] = await Promise.all([getActiveDays(db), getDeckStats(db), getLevelState(db, 'listening', LISTENING)]);
+      const [days, queue, level] = await Promise.all([getActiveDays(db), getStudyQueue(db), getLevelState(db, 'listening', LISTENING)]);
       const exam = examTaskOfDay(new Date(now));
-      const due = deck.due ?? 0;
+      const due = queue.length;
       const extras: Extra[] = [
         exam === 'writing'
           ? { title: 'Tâche d’expression écrite', detail: 'Une vraie tâche du TCF, avec minuterie', icon: 'create-outline', href: '/practice/writing' }

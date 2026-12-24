@@ -1,12 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect } from 'react';
 import { Text, View } from 'react-native';
-import { stageContent, stageProgress, type Lesson, type Stage } from '../../lib/lesson';
+import { stageContent, type Lesson, type Stage } from '../../lib/lesson';
 import { answerFeedback } from '../../lib/feedback';
 import { makeStyles, useTheme } from '../../theme/ThemeProvider';
 import { Mimi } from '../Mimi';
 import { Button, Card, Footer, H1 } from '../ui';
-import { STAGE_LOOK } from './stages';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 
@@ -21,35 +20,6 @@ export function stageDetail(l: Lesson, stage: Stage, titles: string[] = []): str
     recap: [c.words && plural(c.words, 'mot'), 'vos erreurs du jour'],
   }[stage];
   return parts.filter(Boolean).join(' · ');
-}
-
-// Opens a stage: where you are, what you are about to do, and why it helps.
-export function IntroStep({ lesson, stage, onNext }: { lesson: Lesson; stage: Stage; onNext: () => void }) {
-  const t = useTheme();
-  const s = useStyles();
-  const look = STAGE_LOOK[stage];
-  const skill = t.skills[look.skill];
-  const stages = stageProgress(lesson);
-  const n = stages.findIndex((x) => x.stage === stage) + 1;
-  return (
-    <>
-      <View style={s.intro}>
-        <Mimi size={132} moving />
-        <View style={[s.badge, { backgroundColor: skill.bg }]}>
-          <Ionicons name={look.icon} size={18} color={t.id === 'cahier' ? t.colors.ink : skill.color} />
-          <Text style={[s.badgeText, { color: skill.ink }]}>
-            Étape {n} sur {stages.length}
-          </Text>
-        </View>
-        <H1>{look.title}</H1>
-        <Text style={s.goal}>{look.goal}</Text>
-        <Text style={s.why}>{look.why}</Text>
-      </View>
-      <Footer>
-        <Button title={n === 1 ? 'C’est parti' : 'Continuer'} onPress={onNext} />
-      </Footer>
-    </>
-  );
 }
 
 // The end: what was done, what comes back tomorrow, and one way out.
@@ -108,18 +78,15 @@ const useStyles = makeStyles((t) => {
   const brutal = t.button === 'brutal';
   return {
     intro: { alignItems: 'center', gap: 10, paddingTop: 20, paddingHorizontal: 12 },
-    badge: { flexDirection: 'row', gap: 6, alignItems: 'center', borderRadius: brutal ? 8 : 999, paddingHorizontal: 14, paddingVertical: 6, marginTop: 6, ...(brutal ? { borderWidth: 2, borderColor: t.colors.ink } : null) },
-    badgeText: { fontSize: 14, fontWeight: '800' },
-    goal: { fontSize: 20, lineHeight: 27, fontWeight: '700', textAlign: 'center', color: t.colors.ink },
     why: { fontSize: 16, lineHeight: 24, fontWeight: '500', textAlign: 'center', color: t.colors.muted },
     stats: { flexDirection: 'row', gap: 10 },
     stat: {
-      flex: 1, alignItems: 'center', gap: 2, paddingVertical: 14, paddingHorizontal: 6, backgroundColor: t.colors.soft, borderRadius: brutal ? 10 : 20,
-      ...(brutal ? { borderWidth: 2, borderColor: t.colors.ink } : null),
+      flex: 1, alignItems: 'center', gap: 2, paddingVertical: 14, paddingHorizontal: 6, backgroundColor: t.colors.soft, borderRadius: t.radius.box,
+      borderWidth: t.line.outline, borderColor: t.colors.ink,
     },
     statValue: { fontFamily: 'head', fontWeight: '800', fontSize: 25, color: t.colors.ink },
     statLabel: { fontSize: 13, lineHeight: 17, fontWeight: '600', textAlign: 'center', color: brutal ? t.colors.ink : t.colors.muted },
-    cardTitle: { fontFamily: brutal ? 'body' : 'head', fontWeight: '700', fontSize: 18, color: t.colors.ink },
+    cardTitle: { fontFamily: t.titleFont, fontWeight: '700', fontSize: 18, color: t.colors.ink },
     missed: { flexDirection: 'row', gap: 8, alignItems: 'center' },
     missedText: { flex: 1, fontSize: 16, lineHeight: 22, fontWeight: '500', color: t.colors.ink },
     small: { fontSize: 14, lineHeight: 20, fontWeight: '500', color: t.colors.muted },

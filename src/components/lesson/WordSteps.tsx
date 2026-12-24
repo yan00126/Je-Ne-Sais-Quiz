@@ -2,12 +2,14 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import { articleCheck, exerciseFor, gradeAnswer, hint, makeCloze, maxHints, phraseKind } from '../../lib/answer';
+import { useAutoNext } from '../../lib/autoNext';
 import { getReviewCard, type ReviewCard } from '../../lib/db';
 import { choiceOptions } from '../../lib/distractors';
 import type { Outcome } from '../../lib/feedback';
 import { gradeWord } from '../../lib/gradeWord';
 import type { DocSkill, LessonStep } from '../../lib/lesson';
 import { Rating, State, type Grade } from '../../lib/srs';
+import { stopSpeech } from '../../lib/speech';
 import { classifyAnswer, type Miss } from '../../lib/wordMistakes';
 import { makeStyles } from '../../theme/ThemeProvider';
 import { Button, Card, Footer, QuietButton, Row, useCompact } from '../ui';
@@ -51,7 +53,10 @@ export function LearnStep({ step, api, onKnown }: { step: Extract<LessonStep, { 
 // Teaches a new word before anything is asked about it: seen, heard, said aloud, in a sentence.
 export function LearnWord({ card, tag, onNext, onKnown }: { card: ReviewCard; tag: string; onNext: () => void; onKnown: () => void }) {
   const s = useStyles();
-  useEffect(() => sayWord(card), []);
+  useEffect(() => {
+    sayWord(card);
+    return stopSpeech;
+  }, []);
   return (
     <>
       <Prompt icon="ear" tag={tag}>
@@ -126,10 +131,14 @@ export function PickWord({ card, mode, tag, onAnswer, onNext }: { card: ReviewCa
   const [picked, setPicked] = useState<string | null>(null);
   const right = picked !== null && options.some((o) => o.key === picked && o.correct);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const auto = useAutoNext(onNext);
 
   useEffect(() => {
     if (mode === 'listen') sayWord(card);
-    return () => clearTimeout(timer.current);
+    return () => {
+      clearTimeout(timer.current);
+      stopSpeech();
+    };
   }, []);
 
   function answer(key: string) {
@@ -141,8 +150,9 @@ export function PickWord({ card, mode, tag, onAnswer, onNext }: { card: ReviewCa
       exercise,
       miss: o?.correct ? undefined : { given: o ? (mode === 'listen' ? o.note ?? '' : o.text) : '', confusedWith: o?.key },
     });
+    if (o?.correct) auto.arm();
     // Let the result sound finish before the word is read out.
-    timer.current = setTimeout(() => sayWord(card), 450);
+    timer.current = setTimeout(() => sayWord(card, auto.said), 450);
   }
 
   return (
@@ -167,7 +177,7 @@ export function PickWord({ card, mode, tag, onAnswer, onNext }: { card: ReviewCa
           <QuietButton title="Je ne sais pas" onPress={() => answer('unknown')} />
         </Footer>
       ) : (
-        <Result outcome={right ? 'correct' : 'wrong'} title={picked === 'unknown' ? 'À retenir' : undefined} detail={right ? undefined : `${card.fr} = ${card.en}`} onListen={() => sayWord(card)} onNext={onNext} />
+        <Result outcome={right ? 'correct' : 'wrong'} title={picked === 'unknown' ? 'À retenir' : undefined} detail={right ? undefined : `${card.fr} = ${card.en}`} onListen={() => sayWord(card)} onNext={onNext} quick={right} />
       )}
     </>
   );
@@ -187,9 +197,13 @@ export function TypeWord({ card, mode, tag, firstHints = 0, onAnswer, onNext }: 
   // A wrong answer is saved on the way out: before that, « Mon mot est juste aussi » can still change it.
   const wrong = useRef<Parameters<OnAnswer> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const auto = useAutoNext(onNext);
   useEffect(() => {
     if (mode === 'dictation') sayWord(card);
-    return () => clearTimeout(timer.current);
+    return () => {
+      clearTimeout(timer.current);
+      stopSpeech();
+    };
   }, []);
 
   function check(gaveUp = false) {
@@ -218,7 +232,9 @@ export function TypeWord({ card, mode, tag, firstHints = 0, onAnswer, onNext }: 
     const answer: Parameters<OnAnswer> = [grade, { typed: true, exercise: mode, miss: { given: gaveUp ? '' : typed, expected } }];
     if (verdict === 'wrong' && !gaveUp) wrong.current = answer;
     else onAnswer(...answer);
-    if (verdict !== 'correct' || mode !== 'dictation') timer.current = setTimeout(() => sayWord(card), 450);
+    // Written right without help: on to the next one. Anything else has something to read first.
+    if (grade === Rating.Good) auto.arm();
+    timer.current = setTimeout(() => sayWord(card, auto.said), 450);
   }
 
   function next() {
@@ -257,7 +273,7 @@ export function TypeWord({ card, mode, tag, firstHints = 0, onAnswer, onNext }: 
         <>
           {mode === 'dictation' && <Text style={s.meaning}>{card.en}</Text>}
           {mode !== 'cloze' && <Example card={card} />}
-          <Result {...result} onListen={() => sayWord(card)} onNext={next}>
+          <Result {...result} onListen={() => sayWord(card)} onNext={next} quick={result.outcome === 'correct' && !result.detail}>
             {wrong.current && mode !== 'dictation' ? <QuietButton title="Mon mot est juste aussi" onPress={synonym} /> : null}
           </Result>
         </>
@@ -276,7 +292,8 @@ export function TypeWord({ card, mode, tag, firstHints = 0, onAnswer, onNext }: 
 
 const useStyles = makeStyles((t) => ({
   card: { alignItems: 'stretch', gap: 10, paddingVertical: 14 },
-  question: { minHeight: 104, justifyContent: 'center', alignItems: 'center', gap: 8 },
+  // Takes part of the free height, so the question stands between the instruction and the answers.
+  question: { flexGrow: 1, maxHeight: 220, minHeight: 104, justifyContent: 'center', alignItems: 'center', gap: 8 },
   compact: { minHeight: 0, paddingVertical: 10, gap: 2 },
   meaning: { fontSize: 19, lineHeight: 26, fontWeight: '700', textAlign: 'center', color: t.colors.muted },
   bigMeaning: { fontSize: 23, lineHeight: 30, fontWeight: '700', textAlign: 'center', color: t.colors.ink },

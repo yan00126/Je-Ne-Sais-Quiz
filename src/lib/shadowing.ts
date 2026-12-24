@@ -107,7 +107,6 @@ export const sessionCounts = (completed: number, total: number) => total > 0 && 
 
 export type Play = 'first' | 'slow' | 'last';
 export type Phase = Play | 'gapFirst' | 'gapSlow' | 'gapLast';
-export const PHASES: Phase[] = ['first', 'gapFirst', 'slow', 'gapSlow', 'last', 'gapLast'];
 const GAP_OF: Record<Play, Phase> = { first: 'gapFirst', slow: 'gapSlow', last: 'gapLast' };
 const PLAY_OF: Partial<Record<Phase, Play>> = { gapFirst: 'first', gapSlow: 'slow', gapLast: 'last' };
 const NEXT_PLAY: Partial<Record<Phase, Play>> = { gapFirst: 'slow', gapSlow: 'last' };

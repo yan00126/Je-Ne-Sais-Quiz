@@ -71,15 +71,3 @@ export function toRow(id: string, card: Card): CardRow {
 export function review(row: CardRow, grade: Grade, now: Date): CardRow {
   return toRow(row.id, scheduler.next(toCard(row), now, grade).card);
 }
-
-// Human-readable time until the card comes back, shown on the grade buttons.
-export function intervalLabel(row: CardRow, grade: Grade, now: Date): string {
-  const next = scheduler.next(toCard(row), now, grade).card.due.getTime();
-  const minutes = Math.max(1, Math.round((next - now.getTime()) / 60000));
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h`;
-  const days = Math.round(hours / 24);
-  if (days < 31) return `${days} j`;
-  return `${Math.round(days / 30)} mois`;
-}

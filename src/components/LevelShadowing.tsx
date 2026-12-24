@@ -86,7 +86,6 @@ export function LevelShadowing({ header }: { header?: ReactNode }) {
   const [ps, setPs] = useState<PlayerState>(IDLE);
   const [heard, setHeard] = useState<Set<number>>(new Set());
   const [showEn, setShowEn] = useState(false);
-  const [counted, setCounted] = useState(false);
   const player = useRef<Player | null>(null);
   // How far the series got, so the sentences you heard are remembered even if you leave early.
   const reached = useRef(-1);
@@ -109,7 +108,6 @@ export function LevelShadowing({ header }: { header?: ReactNode }) {
     if (logged.current || completed === 0) return;
     logged.current = true;
     const counts = sessionCounts(completed, sentences.length);
-    setCounted(counts);
     await logAttempt(db, 'speaking', `${SHADOWING_PREFIX}lvl-${lvl}`, completed, sentences.length, counts).catch(() => {});
   }
 
@@ -118,7 +116,6 @@ export function LevelShadowing({ header }: { header?: ReactNode }) {
     player.current?.dispose();
     reached.current = -1;
     logged.current = false;
-    setCounted(false);
     setHeard(new Set());
     setShowEn(false);
     shown.current = 0;
@@ -180,7 +177,7 @@ export function LevelShadowing({ header }: { header?: ReactNode }) {
   }
 
   if (ps.status === 'finished') {
-    return <Finished sentences={session} level={level} completed={ps.completed} counted={counted} onAgain={start} onChangeLevel={stop} />;
+    return <Finished sentences={session} level={level} completed={ps.completed} onAgain={start} onChangeLevel={stop} />;
   }
 
   return (
@@ -282,8 +279,8 @@ function LevelOption({ level, selected, onPress }: { level: ShadowLevel; selecte
       }}
       style={({ pressed }) => [s.option, selected && s.optionSelected, pressed && s.pressed]}
     >
-      <View style={[s.badge, { backgroundColor: color }, t.button === 'raised' && { borderBottomColor: shade(color) }]}>
-        <Text style={[s.badgeText, { color: t.button === 'brutal' ? t.colors.ink : t.colors.onColor }]}>{level}</Text>
+      <View style={[s.badge, { backgroundColor: color }]}>
+        <Text style={[s.badgeText, { color: t.colors.onColor }]}>{level}</Text>
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={s.optName}>{spec.name}</Text>
@@ -292,7 +289,7 @@ function LevelOption({ level, selected, onPress }: { level: ShadowLevel; selecte
         </Text>
         <View style={s.metaRow}>
           <SpeedMeter bars={speedBars(level)} />
-          <Text style={s.optMeta}>
+          <Text style={[s.optMeta, selected && { color: t.colors.onSoft }]}>
             normal {rateLabel(spec.normalRate)} · lent {rateLabel(spec.slowRate)}
           </Text>
         </View>
@@ -318,7 +315,7 @@ function Segmented<T extends string>({ options, value, onChange }: { options: { 
   const s = useStyles();
   return (
     <View style={s.segTrack} accessibilityRole="radiogroup">
-      {options.map((o, i) => {
+      {options.map((o) => {
         const on = o.value === value;
         return (
           <Pressable
@@ -329,7 +326,7 @@ function Segmented<T extends string>({ options, value, onChange }: { options: { 
               tap();
               onChange(o.value);
             }}
-            style={[s.seg, i > 0 && s.segSep, on && s.segOn]}
+            style={[s.seg, on && s.segOn]}
           >
             <Text style={[s.segText, on && s.segTextOn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
               {o.label}
@@ -368,7 +365,7 @@ function PhaseTrack({ level, phase }: { level: ShadowLevel; phase?: Phase }) {
         const on = i === active;
         const turn = isGap(step.phase);
         const fill = on ? (turn ? t.skills.speaking.color : t.colors.accent) : done ? t.colors.accent : t.colors.card;
-        const fg = on || done ? (t.button === 'brutal' ? t.colors.ink : t.colors.onColor) : t.colors.muted;
+        const fg = on || done ? (t.colors.onColor) : t.colors.muted;
         return (
           <View key={i} style={s.station}>
             <View style={[s.stationDot, { backgroundColor: fill }, (on || done) && s.stationDotOn, on && s.stationDotActive]}>
@@ -439,8 +436,8 @@ function Playing(props: {
   return (
     <Screen>
       <View style={s.topBar}>
-        <View style={[s.chip, { backgroundColor: tint(levelColor(t, level), t.button === 'brutal' ? 1 : 0.14) }]}>
-          <Text style={[s.chipText, t.button !== 'brutal' && { color: textOn(t, levelColor(t, level)) }]}>
+        <View style={s.chip}>
+          <Text style={s.chipText}>
             {level} · {spec.name}
           </Text>
         </View>
@@ -483,7 +480,7 @@ function Playing(props: {
         <PhaseTrack level={level} phase={state.phase} />
         <View style={s.statusRow}>
           <View style={[s.statusIcon, turn && playing && s.statusIconTurn]}>
-            <Ionicons name={message.icon} size={22} color={turn && playing && t.button !== 'brutal' ? t.colors.onColor : t.colors.ink} />
+            <Ionicons name={message.icon} size={22} color={turn && playing ? t.colors.onColor : t.colors.ink} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.statusTitle}>{message.title}</Text>
@@ -511,9 +508,6 @@ function Playing(props: {
   );
 }
 
-const textOn = (t: Theme, c: string) =>
-  ({ [t.colors.green]: t.colors.greenText, [t.colors.amber]: t.colors.amberText, [t.colors.red]: t.colors.redText, [t.colors.accent]: t.colors.accentText })[c] ?? c;
-
 function Segments({ total, index }: { total: number; index: number }) {
   const s = useStyles();
   return (
@@ -530,7 +524,7 @@ function RoundButton({ icon, label, onPress, big, disabled }: { icon: IconName; 
   const s = useStyles();
   const brutal = t.button === 'brutal';
   const bg = big ? t.colors.primary : t.colors.card;
-  const fg = big ? (brutal ? t.colors.ink : t.colors.onColor) : brutal ? t.colors.ink : t.colors.accentText;
+  const fg = big ? (t.colors.onColor) : t.colors.onSoft;
   return (
     <View style={s.roundWrap}>
       <Pressable
@@ -564,7 +558,7 @@ function RoundButton({ icon, label, onPress, big, disabled }: { icon: IconName; 
 
 // ——— End of the series ———
 
-function Finished(props: { sentences: Sentence[]; level: ShadowLevel; completed: number; counted: boolean; onAgain: () => void; onChangeLevel: () => void }) {
+function Finished(props: { sentences: Sentence[]; level: ShadowLevel; completed: number; onAgain: () => void; onChangeLevel: () => void }) {
   const t = useTheme();
   const s = useStyles();
   const spec = LEVEL_SPECS[props.level];
@@ -575,20 +569,12 @@ function Finished(props: { sentences: Sentence[]; level: ShadowLevel; completed:
     <Screen>
       <Card style={s.doneCard}>
         <View style={s.doneIcon}>
-          <Ionicons name={n > 0 ? 'checkmark' : 'play-skip-forward'} size={34} color={t.button === 'brutal' ? t.colors.ink : t.colors.onColor} />
+          <Ionicons name={n > 0 ? 'checkmark' : 'play-skip-forward'} size={34} color={t.colors.onColor} />
         </View>
         <H2>{n > 0 ? `Bravo ! ${n} phrase${n > 1 ? 's' : ''} répétée${n > 1 ? 's' : ''}` : 'Série terminée'}</H2>
         <Body muted>
           Niveau {props.level} · normal {rateLabel(spec.normalRate)} · lent {rateLabel(spec.slowRate)}
         </Body>
-        <View style={[s.doneNote, props.counted && s.doneNoteOk]}>
-          <Ionicons name={props.counted ? 'checkmark-circle' : 'information-circle-outline'} size={18} color={props.counted ? t.colors.greenText : t.colors.muted} />
-          <Text style={[s.doneNoteText, props.counted && { color: t.colors.greenText }]}>
-            {props.counted
-              ? 'Étape « Répéter après le modèle » validée pour aujourd’hui.'
-              : `Répétez au moins ${Math.ceil(props.sentences.length * 0.75)} phrases jusqu’au bout pour valider l’étape du jour.`}
-          </Text>
-        </View>
       </Card>
 
       <Card>
@@ -612,7 +598,7 @@ function Finished(props: { sentences: Sentence[]; level: ShadowLevel; completed:
 
       <Footer>
         <Row>
-          <Button title="Changer de niveau" variant="outline" onPress={props.onChangeLevel} />
+          <Button title="Niveaux" variant="outline" onPress={props.onChangeLevel} />
           <Button title="Nouvelle série" icon="refresh" onPress={props.onAgain} />
         </Row>
       </Footer>
@@ -621,7 +607,6 @@ function Finished(props: { sentences: Sentence[]; level: ShadowLevel; completed:
 }
 
 const useStyles = makeStyles((t) => {
-  const brutal = t.button === 'brutal';
   const ink = t.colors.ink;
   return {
     settings: { gap: 12 },
@@ -632,13 +617,13 @@ const useStyles = makeStyles((t) => {
       paddingVertical: 8,
       paddingHorizontal: 12,
       borderRadius: t.radius.field,
-      backgroundColor: brutal ? t.colors.card : t.colors.soft,
-      ...(brutal ? { borderWidth: 2, borderColor: ink } : null),
+      backgroundColor: t.colors.track,
+      borderWidth: t.line.outline, borderColor: t.colors.ink,
     },
     optionsText: { flex: 1, fontSize: 14, fontWeight: '600', color: t.colors.ink },
     optionsEdit: { fontSize: 14, fontWeight: '800', color: t.colors.accentText },
     hint: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: t.colors.muted, marginTop: -4 },
-    divider: { height: brutal ? 2 : 1, backgroundColor: brutal ? ink : t.colors.border, marginVertical: 2 },
+    divider: { height: t.line.rule, backgroundColor: t.colors.border, marginVertical: 2 },
 
     option: {
       flexDirection: 'row',
@@ -647,66 +632,41 @@ const useStyles = makeStyles((t) => {
       padding: 14,
       backgroundColor: t.colors.card,
       borderRadius: t.radius.card,
-      borderWidth: t.id === 'bonbon' ? 2.5 : t.card.borderWidth,
-      borderColor: t.id === 'bonbon' ? t.colors.card : t.card.borderColor,
+      borderWidth: t.line.frame,
+      borderColor: t.colors.border,
       ...(t.card.boxShadow ? { boxShadow: t.card.boxShadow } : null),
     },
-    optionSelected:
-      t.id === 'cahier'
-        ? { backgroundColor: t.colors.soft }
-        : t.id === 'metro'
-          ? { backgroundColor: t.colors.soft, borderColor: t.colors.accent }
-          : { borderColor: t.colors.accent },
-    pressed: brutal ? { boxShadow: `0px 0px 0px ${ink}`, transform: [{ translateX: 4 }, { translateY: 4 }] } : { opacity: 0.85 },
-    badge: {
-      width: 52,
-      height: 52,
-      borderRadius: brutal ? 10 : t.id === 'bonbon' ? 18 : 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      ...(brutal ? { borderWidth: 2.5, borderColor: ink } : { borderBottomWidth: 3, borderColor: 'transparent' }),
-    },
+    optionSelected: { backgroundColor: t.colors.soft, borderColor: t.colors.mark },
+    pressed: t.pressed,
+    badge: { width: 52, height: 52, borderRadius: t.radius.box, alignItems: 'center', justifyContent: 'center', borderWidth: t.line.outline, borderColor: ink },
     badgeText: { fontFamily: 'head', fontWeight: '800', fontSize: 19 },
     optName: { fontFamily: 'head', fontWeight: '700', fontSize: t.headUpper ? 15 : 18, lineHeight: 22, color: ink },
     optDetail: { fontSize: 14, lineHeight: 19, fontWeight: '500', color: t.colors.muted },
     metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
     optMeta: { flexShrink: 1, fontSize: 12, lineHeight: 17, fontWeight: '700', color: t.colors.accentText },
     meter: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, height: 14 },
-    meterBar: { width: 4, borderRadius: brutal ? 0 : 2 },
-    meterOn: { backgroundColor: brutal ? ink : t.colors.accent },
-    meterOff: brutal ? { borderWidth: 1.5, borderColor: ink } : { backgroundColor: t.colors.track },
+    meterBar: { width: 4, borderRadius: t.radius.bar },
+    meterOn: { backgroundColor: t.colors.mark },
+    meterOff: { backgroundColor: t.colors.track, borderWidth: t.line.outline / 2, borderColor: ink },
     radio: {
       width: 24,
       height: 24,
       borderRadius: 12,
       borderWidth: 2,
-      borderColor: brutal ? ink : t.colors.border,
+      borderColor: t.colors.border,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: t.colors.card,
     },
-    radioOn: { borderColor: brutal ? ink : t.colors.accent },
-    radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: brutal ? ink : t.colors.accent },
+    radioOn: { borderColor: t.colors.mark },
+    radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: t.colors.mark },
 
-    segTrack: {
-      flexDirection: 'row',
-      padding: brutal ? 0 : 4,
-      gap: brutal ? 0 : 4,
-      borderRadius: brutal ? 10 : t.id === 'bonbon' ? 999 : 12,
-      backgroundColor: brutal ? t.colors.card : t.id === 'bonbon' ? t.colors.soft : t.colors.bg,
-      borderWidth: brutal ? 2.5 : t.id === 'metro' ? 1.5 : 0,
-      borderColor: brutal ? ink : t.colors.border,
-      overflow: 'hidden',
-    },
-    seg: { flex: 1, minHeight: 40, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', borderRadius: brutal ? 0 : t.id === 'bonbon' ? 999 : 9 },
-    segSep: brutal ? { borderLeftWidth: 2.5, borderLeftColor: ink } : {},
-    segOn: brutal
-      ? { backgroundColor: t.colors.soft }
-      : t.id === 'bonbon'
-        ? { backgroundColor: t.colors.card, boxShadow: '0px 2px 8px rgba(106, 69, 224, 0.18)' }
-        : { backgroundColor: t.colors.primary },
+    segTrack: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: t.radius.field, backgroundColor: t.colors.track, borderWidth: t.line.outline, borderColor: ink },
+    seg: { flex: 1, minHeight: 40, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', borderRadius: t.radius.field - 4 },
+
+    segOn: { backgroundColor: t.colors.primary },
     segText: { fontSize: 14, fontWeight: '700', color: t.colors.muted },
-    segTextOn: { color: brutal ? ink : t.id === 'bonbon' ? t.colors.accentText : t.colors.onColor },
+    segTextOn: { color: t.colors.onColor },
 
     track: { flexDirection: 'row', position: 'relative' },
     trackLine: {
@@ -714,24 +674,24 @@ const useStyles = makeStyles((t) => {
       top: 18,
       left: `${STEP_PCT / 2}%`,
       right: `${STEP_PCT / 2}%`,
-      height: brutal ? 3 : 4,
-      marginTop: brutal ? -1.5 : -2,
+      height: 4,
+      marginTop: -2,
       borderRadius: 2,
-      backgroundColor: brutal ? ink : t.colors.track,
+      backgroundColor: t.colors.rail,
     },
-    trackLineOn: { backgroundColor: brutal ? ink : t.colors.accent },
+    trackLineOn: { backgroundColor: t.colors.mark },
     station: { flex: 1, alignItems: 'center', gap: 3 },
     stationDot: {
       width: 36,
       height: 36,
-      borderRadius: brutal ? 8 : 18,
+      borderRadius: t.radius.tile,
       alignItems: 'center',
       justifyContent: 'center',
-      borderWidth: brutal ? 2.5 : 2,
-      borderColor: brutal ? ink : t.colors.track,
+      borderWidth: t.line.frame,
+      borderColor: t.colors.rail,
     },
-    stationDotOn: brutal ? {} : { borderColor: 'transparent' },
-    stationDotActive: brutal ? { boxShadow: `3px 3px 0px ${ink}` } : { boxShadow: `0px 0px 0px 4px ${tint(t.colors.accent, 0.18)}` },
+    stationDotOn: { borderColor: t.colors.mark },
+    stationDotActive: { boxShadow: `0px 0px 0px 4px ${tint(t.colors.mark, 0.18)}` },
     stationLabel: { fontSize: 13, fontWeight: '700', color: t.colors.muted, marginTop: 2 },
     stationLabelOn: { color: ink },
     stationSub: { fontSize: 11, fontWeight: '600', color: t.colors.muted },
@@ -740,24 +700,25 @@ const useStyles = makeStyles((t) => {
     chip: {
       paddingHorizontal: 12,
       paddingVertical: 6,
-      borderRadius: brutal ? 8 : 999,
-      ...(brutal ? { borderWidth: 2.5, borderColor: ink } : null),
+      backgroundColor: t.colors.soft,
+      borderRadius: t.radius.chip,
+      borderWidth: t.line.outline, borderColor: t.colors.ink,
     },
-    chipText: { fontSize: 14, fontWeight: '800', color: ink },
+    chipText: { fontSize: 14, fontWeight: '800', color: t.colors.onSoft },
     counter: { fontSize: 14, fontWeight: '700', color: t.colors.muted, fontVariant: ['tabular-nums'] },
     segments: { flexDirection: 'row', gap: 5, marginTop: -4 },
     segment: {
       flex: 1,
       height: 8,
-      borderRadius: brutal ? 0 : 4,
-      backgroundColor: brutal ? t.colors.card : t.colors.track,
-      ...(brutal ? { borderWidth: 2, borderColor: ink } : null),
+      borderRadius: t.radius.bar,
+      backgroundColor: t.colors.track,
+      borderWidth: t.line.outline, borderColor: t.colors.ink,
     },
-    segmentDone: { backgroundColor: brutal ? t.colors.green : t.colors.accent },
-    segmentNow: { backgroundColor: brutal ? t.colors.soft : tint(t.colors.accent, 0.45) },
+    segmentDone: { backgroundColor: t.colors.accent },
+    segmentNow: { backgroundColor: tint(t.colors.accent, 0.45) },
 
     sentenceCard: { paddingVertical: 26, paddingHorizontal: 20, gap: 14, alignItems: 'center', minHeight: 170, justifyContent: 'center' },
-    sentence: { fontFamily: t.headUpper ? 'body' : 'head', fontSize: 24, lineHeight: 33, fontWeight: '700', color: ink, textAlign: 'center' },
+    sentence: { fontFamily: t.titleFont, fontSize: 24, lineHeight: 33, fontWeight: '700', color: ink, textAlign: 'center' },
     masked: { alignItems: 'center', gap: 8, paddingVertical: 6 },
     maskedText: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: t.colors.muted, textAlign: 'center', fontStyle: 'italic' },
     enToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4 },
@@ -765,43 +726,43 @@ const useStyles = makeStyles((t) => {
     en: { fontSize: 15, lineHeight: 21, fontWeight: '500', color: t.colors.muted, textAlign: 'center', marginTop: -6 },
 
     status: { gap: 16, paddingVertical: 18 },
-    statusTurn: brutal ? { backgroundColor: t.skills.speaking.bg } : { backgroundColor: t.skills.speaking.bg, borderColor: t.skills.speaking.bg },
+    statusTurn: { backgroundColor: t.skills.speaking.bg },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     statusIcon: {
       width: 44,
       height: 44,
-      borderRadius: brutal ? 10 : 22,
+      borderRadius: t.radius.tile,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: brutal ? t.colors.card : t.colors.soft,
-      ...(brutal ? { borderWidth: 2.5, borderColor: ink } : null),
+      backgroundColor: t.colors.track,
+      borderWidth: t.line.outline, borderColor: t.colors.ink,
     },
-    statusIconTurn: { backgroundColor: brutal ? t.colors.card : t.skills.speaking.color },
-    statusTitle: { fontFamily: t.headUpper ? 'body' : 'head', fontSize: 18, lineHeight: 23, fontWeight: '700', color: brutal ? ink : ink },
+    statusIconTurn: { backgroundColor: t.skills.speaking.color },
+    statusTitle: { fontFamily: t.titleFont, fontSize: 18, lineHeight: 23, fontWeight: '700', color: ink },
     statusDetail: { fontSize: 14, lineHeight: 19, fontWeight: '500', color: t.colors.muted },
-    seconds: { fontFamily: t.headUpper ? 'body' : 'head', fontSize: 24, fontWeight: '800', color: brutal ? ink : t.skills.speaking.ink, fontVariant: ['tabular-nums'] },
+    seconds: { fontFamily: t.titleFont, fontSize: 24, fontWeight: '800', color: t.skills.speaking.ink, fontVariant: ['tabular-nums'] },
     countTrack: {
       height: 10,
-      borderRadius: brutal ? 0 : 5,
+      borderRadius: t.radius.bar,
       overflow: 'hidden',
-      backgroundColor: brutal ? t.colors.card : tint(t.skills.speaking.color, 0.18),
-      ...(brutal ? { borderWidth: 2, borderColor: ink } : null),
+      backgroundColor: t.colors.track,
+      borderWidth: t.line.outline, borderColor: t.colors.ink,
     },
-    countFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: brutal ? ink : t.skills.speaking.color },
+    countFill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: t.skills.speaking.icon },
 
     controls: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', paddingHorizontal: 4, marginTop: 4 },
     roundWrap: { alignItems: 'center', gap: 6, flex: 1 },
     round: {
       width: 56,
       height: 56,
-      borderRadius: brutal ? 14 : 28,
+      borderRadius: t.radius.tile,
       alignItems: 'center',
       justifyContent: 'center',
       borderWidth: 1.5,
       borderBottomWidth: 4,
       marginVertical: 11, // same height as the big button, so the labels line up
     },
-    roundBig: { width: 78, height: 78, borderRadius: brutal ? 18 : 39, marginVertical: 0 },
+    roundBig: { width: 78, height: 78, borderRadius: t.radius.tile, marginVertical: 0 },
     roundBrutal: { borderWidth: 3, borderBottomWidth: 3, borderColor: ink, boxShadow: `4px 4px 0px ${ink}` },
     roundBrutalPressed: { boxShadow: `0px 0px 0px ${ink}`, transform: [{ translateX: 4 }, { translateY: 4 }] },
     roundRaisedPressed: { borderBottomWidth: 2, transform: [{ translateY: 2 }] },
@@ -813,26 +774,15 @@ const useStyles = makeStyles((t) => {
     doneIcon: {
       width: 68,
       height: 68,
-      borderRadius: brutal ? 16 : 34,
+      borderRadius: t.radius.tile,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: t.colors.green,
-      ...(brutal ? { borderWidth: 3, borderColor: ink, boxShadow: `4px 4px 0px ${ink}` } : null),
+      borderWidth: t.line.outline,
+      borderColor: ink,
     },
-    doneNote: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-      padding: 12,
-      marginTop: 4,
-      borderRadius: brutal ? 8 : 14,
-      backgroundColor: brutal ? t.colors.card : t.colors.soft,
-      ...(brutal ? { borderWidth: 2, borderColor: ink } : null),
-    },
-    doneNoteOk: { backgroundColor: brutal ? t.colors.card : tint(t.colors.green, 0.12) },
-    doneNoteText: { flex: 1, fontSize: 14, lineHeight: 19, fontWeight: '600', color: t.colors.muted },
     review: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-    reviewSep: { borderTopWidth: brutal ? 2 : 1, borderTopColor: brutal ? ink : t.colors.border },
+    reviewSep: { borderTopWidth: t.line.rule, borderTopColor: t.colors.border },
     reviewText: { flex: 1, fontSize: 16, lineHeight: 22, fontWeight: '600', color: ink },
   };
 });

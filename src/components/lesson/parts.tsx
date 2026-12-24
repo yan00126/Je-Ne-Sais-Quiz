@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Animated, Easing, Linking, Pressable, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Linking, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { REAL_EXAMPLES, WORD_AUDIO, type Recording } from '../../data/recordings';
 import { STARTER_VOCAB, TOPICS } from '../../data/vocab';
 import { markActive } from '../../lib/activity';
@@ -8,10 +8,10 @@ import { headword, makeCloze } from '../../lib/answer';
 import { play } from '../../lib/audio';
 import type { ReviewCard } from '../../lib/db';
 import { makePool } from '../../lib/distractors';
-import type { Outcome } from '../../lib/feedback';
+import { answerFeedback, type Outcome } from '../../lib/feedback';
 import { makeStyles, useTheme } from '../../theme/ThemeProvider';
 import { outcomeColor, ResultBanner } from '../ResultBanner';
-import { Button, Footer, shade, tap, textColor, tint, useCompact } from '../ui';
+import { Button, Footer, QuietButton, shade, tap, textColor, tint, useCompact, useScrollToEnd } from '../ui';
 import type { IconName } from './stages';
 
 // Building blocks shared by every step of the lesson, so all exercises look and behave the same:
@@ -24,7 +24,7 @@ export type StepApi = {
 };
 
 export const POOL = makePool(STARTER_VOCAB, TOPICS);
-export const sayWord = (card: { id: string; fr: string }) => play(card.fr, WORD_AUDIO[card.id]?.url);
+export const sayWord = (card: { id: string; fr: string }, onDone?: () => void) => play(card.fr, WORD_AUDIO[card.id]?.url, onDone);
 
 // Keeps « ? » and « 10 h 30 » from being cut at the end of a line.
 export const nb = (text: string) => text.replace(/ ([?!:;»%])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/(\d) h\b( (?=\d))?/g, (_, d, more) => `${d}\u00a0h${more ? '\u00a0' : ''}`);
@@ -37,7 +37,7 @@ export function Prompt({ icon, children, tag }: { icon: IconName; children: Reac
   return (
     <View style={s.prompt}>
       {!compact && <View style={s.promptIcon}>
-        <Ionicons name={icon} size={20} color={t.id === 'cahier' ? t.colors.ink : t.colors.accentText} />
+        <Ionicons name={icon} size={20} color={t.colors.onSoft} />
       </View>}
       <View style={{ flex: 1 }}>
         {tag && !compact ? <Text style={s.tag}>{tag}</Text> : null}
@@ -192,10 +192,19 @@ export function Options({ options, picked, onPick }: { options: Option[]; picked
   const t = useTheme();
   const s = useStyles();
   const answered = picked !== null;
-  const grid = options.length > 2 && options.every((o) => o.text.length <= 14);
+  const toEnd = useScrollToEnd();
+  // The result panel makes the page shorter: keep the answers in view above it.
+  useEffect(() => {
+    if (!answered) return;
+    const timer = setTimeout(toEnd, 120);
+    return () => clearTimeout(timer);
+  }, [answered, toEnd]);
+  // Two columns only for short answers at a normal text size: larger text would break words in the middle.
+  const { fontScale } = useWindowDimensions();
+  const grid = fontScale <= 1.1 && options.length > 2 && options.every((o) => o.text.length <= 14);
   const brutal = t.button === 'brutal';
   return (
-    <View style={grid ? s.optionGrid : { gap: 10 }}>
+    <View style={[s.options, grid && s.optionGrid]}>
       {options.map((o) => {
         const mark = !answered ? null : o.correct ? t.colors.green : o.key === picked ? t.colors.red : null;
         const dim = answered && !mark;
@@ -222,11 +231,11 @@ export function Options({ options, picked, onPick }: { options: Option[]; picked
                     borderBottomColor: mark ? mark : pressed ? t.colors.border : shade(t.colors.border, 0.08),
                   },
               pressed && !brutal && { transform: [{ translateY: 2 }], borderBottomWidth: 2 },
-              dim && { opacity: 0.55 },
+              dim && s.optionDim,
             ]}
           >
             <View style={{ flex: 1 }}>
-              <Text style={[s.optionText, mark && !brutal ? { color: textColor(t, mark) } : null]}>{o.text}</Text>
+              <Text style={[s.optionText, dim && s.optionTextDim, mark && !brutal ? { color: textColor(t, mark) } : null]}>{o.text}</Text>
               {answered && o.note ? <Text style={s.optionNote}>{o.note}</Text> : null}
             </View>
             {mark && <Ionicons name={o.correct ? 'checkmark-circle' : 'close-circle'} size={22} color={brutal ? t.colors.ink : textColor(t, mark)} />}
@@ -237,14 +246,41 @@ export function Options({ options, picked, onPick }: { options: Option[]; picked
   );
 }
 
-// The panel after an answer: right or not, why, and the way on.
-export function Result({ outcome, title, detail, onListen, onNext, children }: { outcome: Outcome; title?: string; detail?: string; onListen?: () => void; onNext: () => void; children?: ReactNode }) {
+// « Continuer » comes up where the finger just was: a double tap must not skip the correction.
+const TOO_SOON_MS = 300;
+
+// The panel after an answer: right or not, why, and the way on. `quick`: right, and nothing to read. One line only,
+// so the page hardly moves, while the next question comes by itself (see autoNext.ts).
+export function Result({
+  outcome, title, detail, onListen, onNext, next = 'Continuer', disabled, quick, children,
+}: {
+  outcome: Outcome; title?: string; detail?: string; onListen?: () => void; onNext: () => void; next?: string; disabled?: boolean; quick?: boolean; children?: ReactNode;
+}) {
   const t = useTheme();
+  const s = useStyles();
+  const since = useRef(Date.now()).current;
+  const go = () => {
+    if (Date.now() - since >= TOO_SOON_MS) onNext();
+  };
+  useEffect(() => {
+    if (quick) answerFeedback(outcome);
+  }, []);
+  if (quick) {
+    return (
+      <Footer>
+        <View style={s.quick} accessibilityLiveRegion="polite">
+          <Ionicons name="checkmark-circle" size={28} color={t.colors.greenText} />
+          <Text style={s.quickText}>{title ?? 'Correct !'}</Text>
+          <QuietButton title={next} disabled={disabled} onPress={go} />
+        </View>
+      </Footer>
+    );
+  }
   return (
     <Footer>
       <ResultBanner outcome={outcome} title={title ?? { correct: 'Correct !', almost: 'Presque !', wrong: 'Pas tout à fait' }[outcome]} detail={detail} onListen={onListen}>
         {children}
-        <Button title="Continuer" color={outcomeColor(t, outcome)} onPress={onNext} />
+        <Button title={next} disabled={disabled} color={outcomeColor(t, outcome)} onPress={go} />
       </ResultBanner>
     </Footer>
   );
@@ -305,22 +341,27 @@ const useStyles = makeStyles((t) => {
   return {
     prompt: { flexDirection: 'row', gap: 12, alignItems: 'center' },
     promptIcon: {
-      width: 40, height: 40, borderRadius: brutal ? 10 : 20, alignItems: 'center', justifyContent: 'center', backgroundColor: t.colors.soft,
-      ...(brutal ? { borderWidth: 2, borderColor: t.colors.ink } : null),
+      width: 40, height: 40, borderRadius: t.radius.tile, alignItems: 'center', justifyContent: 'center', backgroundColor: t.colors.soft,
+      borderWidth: t.line.outline, borderColor: t.colors.ink,
     },
-    promptText: { fontFamily: t.headUpper ? 'body' : 'head', fontWeight: '700', fontSize: 21, lineHeight: 26, color: t.colors.ink },
+    promptText: { fontFamily: t.titleFont, fontWeight: '700', fontSize: 21, lineHeight: 26, color: t.colors.ink },
     tag: { fontSize: 13, fontWeight: '700', color: t.colors.accentText },
     ring: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: t.colors.accent },
     play: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: t.colors.accent },
     waves: { flexDirection: 'row', gap: 5, height: 44, alignItems: 'center', justifyContent: 'center' },
-    wave: { width: 6, height: 40, borderRadius: brutal ? 0 : 3, backgroundColor: t.colors.accent },
+    wave: { width: 6, height: 40, borderRadius: t.radius.bar, backgroundColor: t.colors.accent },
     word: { fontFamily: 'head', fontWeight: '800', textTransform: 'none', textAlign: 'center', color: t.colors.ink },
-    example: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 12, borderRadius: brutal ? 8 : 16, backgroundColor: t.colors.soft },
+    example: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', padding: 12, borderRadius: t.radius.box, backgroundColor: t.colors.soft },
     exampleText: { fontSize: 17, lineHeight: 24, fontWeight: '500', color: t.colors.ink },
     exampleEn: { fontSize: 14, lineHeight: 20, color: t.colors.muted },
-    mark: { fontSize: 17, fontWeight: '800', color: brutal ? t.colors.ink : t.colors.accentText },
+    mark: { fontSize: 17, fontWeight: '800', color: t.colors.onSoft },
     credit: { fontSize: 11, color: t.colors.muted, textAlign: 'center', marginTop: 4 },
-    optionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+    // Just above the bottom bar, where the thumb is, whatever the length of the question.
+    options: { marginTop: 'auto', gap: 10 },
+    optionGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+    // The other answers step back but stay readable: they say what each word means.
+    optionDim: { backgroundColor: 'transparent', borderColor: brutal ? tint(t.colors.ink, 0.35) : t.colors.border },
+    optionTextDim: { color: t.colors.muted, fontWeight: '500' },
     option: {
       flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingVertical: 10, paddingHorizontal: 16,
       borderRadius: brutal ? t.radius.field : 18, borderWidth: 2, borderBottomWidth: 4,
@@ -330,8 +371,10 @@ const useStyles = makeStyles((t) => {
     optionBrutalDown: { boxShadow: `0px 0px 0px ${t.colors.ink}`, transform: [{ translateX: 3 }, { translateY: 3 }] },
     optionText: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: t.colors.ink },
     optionNote: { fontSize: 14, lineHeight: 18, fontWeight: '500', color: brutal ? t.colors.ink : t.colors.muted },
+    quick: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+    quickText: { flex: 1, fontFamily: t.titleFont, fontSize: 19, fontWeight: '700', color: t.colors.greenText },
     field: {
-      borderWidth: brutal ? 2.5 : 2, borderColor: t.colors.border, backgroundColor: t.colors.card, borderRadius: brutal ? t.radius.field : 18,
+      borderWidth: t.line.frame, borderColor: t.colors.border, backgroundColor: t.colors.card, borderRadius: brutal ? t.radius.field : 18,
       paddingHorizontal: 16, paddingVertical: 14, fontSize: 20, fontWeight: '500', color: t.colors.ink,
     },
     fieldTall: { minHeight: 92, fontSize: 18, textAlignVertical: 'top' },

@@ -53,12 +53,12 @@ export function Today({ lesson, started, titles, streak, level, extras }: TodayD
 
         <View style={s.chips}>
           <View style={s.chip}>
-            <Ionicons name="flame" size={16} color={t.id === 'cahier' ? t.colors.ink : t.skills.speaking.color} />
+            <Ionicons name="flame" size={16} color={t.skills.speaking.icon} />
             <Text style={s.chipText}>{streak > 0 ? `${streak} jour${streak > 1 ? 's' : ''} de suite` : 'Votre série commence aujourd’hui'}</Text>
           </View>
           {level && (
             <View style={s.chip}>
-              <Ionicons name="trending-up" size={16} color={t.id === 'cahier' ? t.colors.ink : t.colors.accentText} />
+              <Ionicons name="trending-up" size={16} color={t.colors.onSoft} />
               <Text style={s.chipText}>Niveau {level}</Text>
             </View>
           )}
@@ -78,10 +78,10 @@ export function Today({ lesson, started, titles, streak, level, extras }: TodayD
                     style={[
                       s.dot,
                       { backgroundColor: finished ? t.colors.green : skill.bg },
-                      isNow && { borderColor: t.id === 'cahier' ? t.colors.ink : t.colors.accent, borderWidth: 3 },
+                      isNow && { borderColor: t.colors.mark, borderWidth: 3 },
                     ]}
                   >
-                    <Ionicons name={finished ? 'checkmark' : look.icon} size={20} color={t.id === 'cahier' ? t.colors.ink : finished ? '#FFFFFF' : skill.color} />
+                    <Ionicons name={finished ? 'checkmark' : look.icon} size={20} color={finished ? t.colors.onColor : skill.icon} />
                   </View>
                   {!last && <View style={[s.line, finished && { backgroundColor: t.colors.green }]} />}
                 </View>
@@ -105,7 +105,7 @@ export function Today({ lesson, started, titles, streak, level, extras }: TodayD
             {extras.map((x) => (
               <Pressable key={x.title} accessibilityRole="button" onPress={() => go(x.href)} style={({ pressed }) => [s.extra, pressed && { opacity: 0.8 }]}>
                 <View style={s.extraIcon}>
-                  <Ionicons name={x.icon} size={22} color={t.id === 'cahier' ? t.colors.ink : t.colors.accentText} />
+                  <Ionicons name={x.icon} size={22} color={t.colors.onSoft} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.stageTitle}>{x.title}</Text>
@@ -137,7 +137,7 @@ const useStyles = makeStyles((t) => {
     sub: { fontSize: 16, lineHeight: 22, fontWeight: '700', color: t.colors.muted },
     chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: {
-      flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: t.colors.card, borderRadius: brutal ? 8 : 999,
+      flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: t.colors.card, borderRadius: t.radius.chip,
       borderWidth: brutal ? 2 : 1.5, borderColor: t.colors.border,
     },
     chipText: { fontSize: 14, fontWeight: '700', color: t.colors.ink },
@@ -147,18 +147,18 @@ const useStyles = makeStyles((t) => {
     },
     stage: { flexDirection: 'row', gap: 14 },
     rail: { alignItems: 'center', width: 44 },
-    dot: { width: 44, height: 44, borderRadius: brutal ? 10 : 22, alignItems: 'center', justifyContent: 'center', borderWidth: brutal ? 2 : 0, borderColor: t.colors.ink },
-    line: { flexGrow: 1, width: 4, minHeight: 10, marginVertical: 4, borderRadius: 2, backgroundColor: brutal ? t.colors.ink : t.colors.track },
+    dot: { width: 44, height: 44, borderRadius: t.radius.tile, alignItems: 'center', justifyContent: 'center', borderWidth: t.line.outline, borderColor: t.colors.ink },
+    line: { flexGrow: 1, width: 4, minHeight: 10, marginVertical: 4, borderRadius: 2, backgroundColor: t.colors.rail },
     stageText: { flex: 1, paddingBottom: 16, paddingTop: 1 },
     stageHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
-    stageTitle: { fontFamily: brutal ? 'body' : 'head', fontWeight: '700', fontSize: 18, lineHeight: 23, color: t.colors.ink },
+    stageTitle: { fontFamily: t.titleFont, fontWeight: '700', fontSize: 18, lineHeight: 23, color: t.colors.ink },
     stageTime: { fontSize: 14, fontWeight: '700', color: t.colors.muted },
     stageDetail: { fontSize: 14, lineHeight: 19, fontWeight: '500', color: t.colors.muted },
-    section: { fontFamily: brutal ? 'body' : 'head', fontWeight: '700', fontSize: 19, color: t.colors.ink },
+    section: { fontFamily: t.titleFont, fontWeight: '700', fontSize: 19, color: t.colors.ink },
     extra: {
-      flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: t.colors.card, borderRadius: brutal ? t.radius.card : 22,
-      borderWidth: brutal ? 2.5 : 1.5, borderColor: t.colors.border,
+      flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: t.colors.card, borderRadius: t.radius.card,
+      borderWidth: t.line.frame, borderColor: t.colors.border,
     },
-    extraIcon: { width: 44, height: 44, borderRadius: brutal ? 10 : 22, alignItems: 'center', justifyContent: 'center', backgroundColor: t.colors.soft },
+    extraIcon: { width: 44, height: 44, borderRadius: t.radius.tile, alignItems: 'center', justifyContent: 'center', backgroundColor: t.colors.soft },
   };
 });

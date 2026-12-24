@@ -24,7 +24,6 @@ export const STAGES: Stage[] = ['review', 'discover', 'understand', 'express', '
 export type DocSkill = 'listening' | 'reading';
 
 export type LessonStep = { stage: Stage; tries?: number } & (
-  | { kind: 'intro' }
   | { kind: 'word'; cardId: string } // a word met before: the exercise depends on its history
   | { kind: 'question'; skill: DocSkill; itemId: string; question: number; mistakeId?: number }
   | { kind: 'learn'; cardId: string; where: DocSkill | null }
@@ -57,7 +56,9 @@ export type Lesson = {
   spare?: { id: string; where: DocSkill | null }[]; // new words to use when one is already known
 };
 
-export const REVIEWS_PER_LESSON = 10;
+// Enough to keep up with the words learned before: with 10, a simulated learner fell nine days behind and new words
+// dried up; 20 made about half as many words more remembered after four months, for three minutes more a day.
+export const REVIEWS_PER_LESSON = 20;
 export const MISTAKES_PER_LESSON = 2;
 export const NEW_PER_LESSON = 6;
 // Kept aside to replace a new word the learner already knows.
@@ -142,20 +143,16 @@ export function buildLesson(input: LessonInput): Lesson {
     .filter((m) => m.item_id !== listening.id && m.item_id !== reading.id)
     .slice(0, MISTAKES_PER_LESSON);
   const oldDrills = input.oldDrills.filter((d) => d.ruleId !== input.rule?.ruleId).slice(0, OLD_DRILLS_PER_LESSON);
-  if (due.length + mistakes.length + oldDrills.length) {
-    steps.push({ stage: 'review', kind: 'intro' });
-    steps.push(...due.map((c): LessonStep => ({ stage: 'review', kind: 'word', cardId: c.id })));
-    steps.push(
-      ...mistakes.map((m): LessonStep => ({ stage: 'review', kind: 'question', skill: m.skill, itemId: m.item_id, question: m.question, mistakeId: m.id })),
-    );
-    steps.push(...oldDrills.map((d): LessonStep => ({ stage: 'review', kind: 'drill', ruleId: d.ruleId, drill: d.index })));
-  }
+  steps.push(...due.map((c): LessonStep => ({ stage: 'review', kind: 'word', cardId: c.id })));
+  steps.push(
+    ...mistakes.map((m): LessonStep => ({ stage: 'review', kind: 'question', skill: m.skill, itemId: m.item_id, question: m.question, mistakeId: m.id })),
+  );
+  steps.push(...oldDrills.map((d): LessonStep => ({ stage: 'review', kind: 'drill', ruleId: d.ruleId, drill: d.index })));
 
   const wanted = Math.min(input.newWords, NEW_PER_LESSON);
   const picked = pickNewWords(input.unseen, listening, reading, wanted ? wanted + SPARE_WORDS : 0);
   const fresh = pickNewWords(input.unseen, listening, reading, wanted);
   const spare = picked.filter((p) => !fresh.some((f) => f.item.id === p.item.id)).map((p) => ({ id: p.item.id, where: p.where }));
-  if (fresh.length || input.rule) steps.push({ stage: 'discover', kind: 'intro' });
   if (fresh.length) {
     // By groups of three: short enough to remember, long enough that the question isn't an echo.
     for (let i = 0; i < fresh.length; i += 3) {
@@ -172,7 +169,6 @@ export function buildLesson(input: LessonInput): Lesson {
   }
 
   const words = fresh.map((w) => w.item);
-  steps.push({ stage: 'understand', kind: 'intro' });
   steps.push({ stage: 'understand', kind: 'listen', itemId: listening.id });
   steps.push(...listening.questions.map((_, q): LessonStep => ({ stage: 'understand', kind: 'question', skill: 'listening', itemId: listening.id, question: q })));
   const dictated = dictationSentence(listening, words);
@@ -180,7 +176,6 @@ export function buildLesson(input: LessonInput): Lesson {
   steps.push({ stage: 'understand', kind: 'read', itemId: reading.id });
   steps.push(...reading.questions.map((_, q): LessonStep => ({ stage: 'understand', kind: 'question', skill: 'reading', itemId: reading.id, question: q })));
 
-  steps.push({ stage: 'express', kind: 'intro' });
   // A very short document may have a single sentence of the right length: then it is both written and said.
   const others = keySentences(listening.text).filter((s) => s !== dictated).slice(0, 2);
   const toRepeat = others.length ? others : dictated ? [dictated] : [];
@@ -191,10 +186,7 @@ export function buildLesson(input: LessonInput): Lesson {
   steps.push(...input.sentences.slice(0, 2).map((s): LessonStep => ({ stage: 'express', kind: 'translate', fr: s.fr, en: s.en })));
   if (words.length) steps.push({ stage: 'express', kind: 'sentence', cardId: words[0].id });
 
-  if (words.length) {
-    steps.push({ stage: 'recap', kind: 'intro' });
-    steps.push(...words.map((w): LessonStep => ({ stage: 'recap', kind: 'recall', cardId: w.id })));
-  }
+  steps.push(...words.map((w): LessonStep => ({ stage: 'recap', kind: 'recall', cardId: w.id })));
   steps.push({ stage: 'recap', kind: 'done' });
 
   return {
@@ -287,7 +279,7 @@ export function stageProgress(l: Lesson): StageProgress[] {
 
 // Rough seconds per step, to say how long is left.
 const SECONDS: Record<LessonStep['kind'], number> = {
-  intro: 5, word: 15, question: 25, learn: 20, check: 10, rule: 40, drill: 15, listen: 60, dictation: 60, read: 75,
+  word: 15, question: 25, learn: 20, check: 10, rule: 40, drill: 15, listen: 60, dictation: 60, read: 75,
   repeat: 35, respond: 75, translate: 60, sentence: 60, recall: 15, done: 10,
 };
 export const minutesLeft = (l: Lesson) => Math.max(1, Math.round(l.steps.slice(l.index).reduce((n, s) => n + SECONDS[s.kind], 0) / 60));

@@ -7,10 +7,10 @@ import {
   useAudioRecorderState,
 } from 'expo-audio';
 import { useSQLiteContext } from 'expo-sqlite';
-import * as Speech from 'expo-speech';
 import { useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { saveRecording, type RecordingMeta } from './recordings';
+import { stopSpeech } from './speech';
 
 // Record yourself, then play it back. Used by shadowing and the guided dialogues.
 // Each take is kept in « Mes enregistrements » so you can hear your progress later.
@@ -47,7 +47,7 @@ export function useRecording() {
       Alert.alert('Micro non autorisé', 'Autorisez le micro dans Réglages pour vous enregistrer.');
       return;
     }
-    Speech.stop();
+    stopSpeech(); // the microphone must not hear the model
     player.pause();
     take.current++;
     setUri(null);
@@ -71,7 +71,7 @@ export function useRecording() {
 
   function playMine() {
     if (!uri) return;
-    Speech.stop();
+    stopSpeech();
     player.replace({ uri });
     player.play();
   }

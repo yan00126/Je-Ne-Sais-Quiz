@@ -7,17 +7,21 @@ and **Progrès**.
 
 A lesson has five stages, each with a reason to be there:
 
-1. **Réviser**: words due today, questions missed before and older grammar rules, answered from memory (retrieval practice, spaced over days)
+1. **Réviser**: up to 20 words due today, questions missed before and older grammar rules, answered from memory (retrieval practice, spaced over days)
 2. **Découvrir**: up to six new words, taken from the documents of the day, and one grammar rule with questions right after it
 3. **Comprendre**: an audio document and a text at your level that contain those words, with questions and a one-sentence dictation
 4. **S'exprimer**: repeat, answer an examiner, translate, write a sentence of your own; each time you compare with a model
 5. **Bilan**: the new words again, typed this time, and everything missed during the lesson
 
+After a right answer on a word, the next question comes by itself (Progrès → Réglages → « Enchaîner les mots » turns this
+off; it is always off with a screen reader). Everything else waits for « Continuer ».
+
 Every answer is saved at once, so a lesson can be left and resumed. Mistakes come back later the same day and on other
 days. The lesson is built in `src/lib/lesson.ts` (pure, tested) from what `src/lib/lessonStore.ts` reads in the database;
 each kind of step is drawn in `src/components/lesson/`, and `src/app/lesson.tsx` runs it.
 
-**Pratique** covers the four tested skills outside the lesson, including the exam's own tasks: the three writing tasks with
+**Pratique → Vocabulaire** is free review of the words that are due, with no daily goal: new words only come from the
+lesson. **Pratique** also covers the four tested skills outside the lesson, including the exam's own tasks: the three writing tasks with
 timer and word counter, and the three speaking tasks recorded with the exam time limits.
 
 Vocabulary is reviewed with spaced repetition (FSRS). A word is first recognised (multiple choice, matching, fill-in-the-blank

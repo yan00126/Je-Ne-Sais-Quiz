@@ -1,5 +1,4 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -55,8 +54,12 @@ export default function Mistakes() {
               {m.skill === 'listening' ? 'Écouté' : 'Lu'} · {item.title}
             </Body>
             <H2>{q.prompt}</H2>
-            <Text style={[styles.answer, { color: t.colors.redText }]}>✗ {q.choices[m.picked]}</Text>
-            <Text style={[styles.answer, { color: t.colors.greenText }]}>✓ {q.choices[q.answer]}</Text>
+            {[{ text: q.choices[m.picked], ok: false }, { text: q.choices[q.answer], ok: true }].map((x) => (
+              <View key={String(x.ok)} style={styles.answerRow}>
+                <Ionicons name={x.ok ? 'checkmark-circle' : 'close-circle'} size={20} color={x.ok ? t.colors.greenText : t.colors.redText} />
+                <Text style={[styles.answer, { color: x.ok ? t.colors.greenText : t.colors.redText }]}>{x.text}</Text>
+              </View>
+            ))}
             {q.explanation && <Body>{q.explanation}</Body>}
             <Body muted>{item.text}</Body>
             <Button title="Compris" variant="outline" onPress={() => understood(m.id)} />
@@ -127,7 +130,6 @@ function WeakPoints({ points }: { points: WeakPoint[] }) {
           </Pressable>
         ))
       )}
-      <Button title="Règles de grammaire" icon="library-outline" variant="outline" onPress={() => router.push('/grammar')} />
       <RuleSheet rule={rule} onClose={() => setRule(null)} />
     </Card>
   );
@@ -161,11 +163,12 @@ function AddWord() {
 }
 
 const useStyles = makeStyles((t) => ({
-  answer: { fontSize: 16, fontWeight: '600' },
+  answerRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  answer: { flex: 1, fontSize: 16, fontWeight: '600' },
   weak: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   weakSep: { borderTopWidth: 1, borderTopColor: t.colors.border },
   rank: { width: 22, fontSize: 18, fontWeight: '800', color: t.colors.accentText, textAlign: 'center' },
   weakTitle: { fontSize: 16, fontWeight: '700', color: t.colors.ink },
   weakDetail: { fontSize: 13, fontWeight: '600', color: t.colors.muted },
-  input: { borderWidth: t.button === 'brutal' ? 2.5 : 1.5, borderColor: t.colors.border, backgroundColor: t.colors.card, borderRadius: t.radius.field, padding: 12, fontSize: 16, color: t.colors.ink },
+  input: { borderWidth: t.line.frame, borderColor: t.colors.border, backgroundColor: t.colors.card, borderRadius: t.radius.field, padding: 12, fontSize: 16, color: t.colors.ink },
 }));

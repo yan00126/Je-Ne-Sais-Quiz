@@ -37,7 +37,7 @@ function Screens() {
   return (
     <Stack
       screenOptions={{
-        headerTintColor: t.id === 'cahier' ? t.colors.ink : t.colors.accentText,
+        headerTintColor: t.colors.onSoft,
         headerStyle: { backgroundColor: t.colors.bg },
         headerTitleStyle: { color: t.colors.ink, fontSize: 18, ...font(t, 'body', '700') },
         headerBackTitleStyle: font(t, 'body', '600'),

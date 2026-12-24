@@ -4,14 +4,12 @@ import { newCardRow, State, type CardRow } from './srs';
 import { answerHistory, type Answer, type History } from './answer';
 import { currentLevel, type Attempt, type Level, type LevelState } from './level';
 import { dayKey, newWordsCutoff, wordTiers, type Session, type WordTiers } from './stats';
-import { dailyVocabProgress, newWordAllowance, type DailyVocab } from './plan';
 import type { NumberAnswer } from './numberDrill';
 import type { GrammarAnswer } from './grammarPlan';
 import type { ErrorType, WordMistake } from './wordMistakes';
 import type { CategoryId } from './numbers';
 
 export const DB_NAME = 'jenesaisquiz.db';
-export const NEW_CARDS_PER_DAY = 25;
 
 export type Skill = 'vocab' | 'listening' | 'reading' | 'writing' | 'speaking';
 // Repeating after a model is logged as speaking, with this in front of the item id.
@@ -299,61 +297,7 @@ export async function getWordMistakes(db: SQLiteDatabase, days = 30): Promise<Wo
   );
 }
 
-// Today's new-word allowance, worked out the first time it is needed on a local day and saved, so it
-// doesn't grow back during the day as reviews get done (see newWordAllowance). `due` is how many reviews
-// were due then; the Cards screen says so when it made the allowance smaller.
-export type NewWordLimit = { limit: number; due: number };
-export async function newWordLimit(db: SQLiteDatabase): Promise<NewWordLimit> {
-  const today = dayKey(Date.now());
-  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'new_words_today'");
-  try {
-    const saved = row ? (JSON.parse(row.value) as NewWordLimit & { day: string }) : null;
-    if (saved?.day === today && typeof saved.limit === 'number' && typeof saved.due === 'number') return { limit: saved.limit, due: saved.due };
-  } catch {}
-  // Today's task was taken before the limit was worked out (the day this version is installed): it
-  // already holds the full share of new words, so keep it, or some of them could never be reached.
-  const task = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'daily_vocab'");
-  let taskTaken = false;
-  try {
-    taskTaken = !!task && (JSON.parse(task.value) as { day?: string }).day === today;
-  } catch {}
-  // Reviews of words already met due by the end of today, the same ones getStudyQueue lists.
-  const count = await db.getFirstAsync<{ n: number }>(
-    'SELECT COUNT(*) AS n FROM cards WHERE reps > 0 AND (due < ? OR state IN (?, ?))',
-    startOfTomorrow(), State.Learning, State.Relearning,
-  );
-  const due = count?.n ?? 0;
-  const value = { limit: taskTaken ? NEW_CARDS_PER_DAY : newWordAllowance(due, NEW_CARDS_PER_DAY), due };
-  await db.runAsync("INSERT OR REPLACE INTO settings (key, value) VALUES ('new_words_today', ?)", JSON.stringify({ day: today, ...value }));
-  return value;
-}
-
-// New words still to start today. A word marked « Je connais ce mot » (a KNOWN attempt) doesn't use up
-// the allowance: the next word of the deck takes its place.
-export async function newCardsLeftToday(db: SQLiteDatabase) {
-  const { limit } = await newWordLimit(db);
-  const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM cards WHERE introduced_at >= ?', startOfToday());
-  const known = await db.getFirstAsync<{ n: number }>(
-    "SELECT COUNT(DISTINCT item_id) AS n FROM attempts WHERE skill = 'vocab' AND total = 0 AND created_at >= ?",
-    startOfToday(),
-  );
-  return Math.max(0, limit - (row?.n ?? 0) + (known?.n ?? 0));
-}
-
-// Adds words to today's fixed vocab task: the new word that replaces one marked « Je connais ce mot ».
-// Nothing changes once the task is saved as done or before it was taken.
-export async function addToDailyVocab(db: SQLiteDatabase, add: readonly string[]) {
-  if (!add.length) return;
-  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'daily_vocab'");
-  try {
-    const saved = row ? (JSON.parse(row.value) as { day: string; ids: string[]; done?: boolean }) : null;
-    if (!saved || saved.day !== dayKey(Date.now()) || saved.done || !Array.isArray(saved.ids)) return;
-    const ids = [...new Set([...saved.ids, ...add])];
-    await db.runAsync("INSERT OR REPLACE INTO settings (key, value) VALUES ('daily_vocab', ?)", JSON.stringify({ ...saved, ids }));
-  } catch {}
-}
-
-// Cards to study now: everything due that has been seen before, plus today's allowance of new cards.
+// Words to review now. New words are not here: the lesson teaches them (see lessonStore.ts).
 export async function getStudyQueue(db: SQLiteDatabase): Promise<ReviewCard[]> {
   const now = Date.now();
   // Review cards due any time today count as today's (a card reviewed yesterday at 18:00 is due at 18:00
@@ -364,11 +308,7 @@ export async function getStudyQueue(db: SQLiteDatabase): Promise<ReviewCard[]> {
     'SELECT * FROM cards WHERE reps > 0 AND (due <= ? OR (state = ? AND due < ?) OR state IN (?, ?)) ORDER BY due',
     now, State.Review, startOfTomorrow(), State.Learning, State.Relearning,
   );
-  const unseen = await db.getAllAsync<CardRow>('SELECT * FROM cards WHERE reps = 0');
-  const fresh = unseen
-    .sort((a, b) => newCardOrder(a.id) - newCardOrder(b.id) || a.id.localeCompare(b.id))
-    .slice(0, await newCardsLeftToday(db));
-  return withVocab(db, [...due, ...fresh]);
+  return withVocab(db, due);
 }
 
 // One card with its word and history, for a step of the guided lesson.
@@ -381,42 +321,6 @@ export async function getReviewCard(db: SQLiteDatabase, id: string): Promise<Rev
 export async function getSeenWordIds(db: SQLiteDatabase): Promise<Set<string>> {
   const rows = await db.getAllAsync<{ id: string }>('SELECT id FROM cards WHERE reps > 0');
   return new Set(rows.map((r) => r.id));
-}
-
-// Today's fixed vocab task. The first time the queue is read on a local day, the cards due then (all of
-// them, a backlog from missed days included, plus the day's new words and any card already reviewed
-// today) are saved as the day's set; a new set is taken the next day. The task is done once each card of
-// the set was reviewed today and is out of its learning steps (a new word or a wrong answer comes back
-// after a few cards, see dailyVocabProgress). Once done it is saved as done, so it stays done for the
-// day. Cards outside the set (due later, or seen again for practice) are extra practice.
-export async function getDailyVocab(db: SQLiteDatabase, queue?: readonly { id: string }[]): Promise<DailyVocab> {
-  const today = dayKey(Date.now());
-  const reviewed = await getItemsDoneToday(db, 'vocab');
-  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM settings WHERE key = 'daily_vocab'");
-  let ids: string[] | null = null;
-  let done = false;
-  try {
-    const saved = row ? (JSON.parse(row.value) as { day: string; ids: string[]; done?: boolean }) : null;
-    if (saved?.day === today && Array.isArray(saved.ids)) {
-      ids = saved.ids;
-      done = saved.done === true;
-    }
-  } catch {}
-  const save = (value: { day: string; ids: string[]; done?: boolean }) =>
-    db.runAsync("INSERT OR REPLACE INTO settings (key, value) VALUES ('daily_vocab', ?)", JSON.stringify(value));
-  if (!ids) {
-    const cards = queue ?? (await getStudyQueue(db));
-    ids = [...new Set([...cards.map((c) => c.id), ...reviewed])];
-    await save({ day: today, ids });
-  }
-  if (done) return { total: ids.length, left: 0, waitUntil: null };
-  // Cards still in their learning steps must be answered once more before they count.
-  const learning = await db.getAllAsync<{ id: string; due: number }>(
-    'SELECT id, due FROM cards WHERE state IN (?, ?)', State.Learning, State.Relearning,
-  );
-  const progress = dailyVocabProgress(ids, reviewed, new Map(learning.map((c) => [c.id, c.due])), Date.now());
-  if (progress.left === 0) await save({ day: today, ids, done: true });
-  return progress;
 }
 
 export async function saveReview(db: SQLiteDatabase, row: CardRow, wasNew: boolean) {
@@ -458,18 +362,6 @@ export async function getSkillStats(db: SQLiteDatabase): Promise<SkillStats[]> {
   return db.getAllAsync<SkillStats>(
     `SELECT skill, SUM(counts) AS attempts, SUM(score) AS score, SUM(total) AS total
      FROM attempts GROUP BY skill`,
-  );
-}
-
-export async function getDeckStats(db: SQLiteDatabase) {
-  return (
-    (await db.getFirstAsync<{ learned: number; due: number; total: number }>(
-      `SELECT SUM(CASE WHEN reps > 0 THEN 1 ELSE 0 END) AS learned,
-              SUM(CASE WHEN reps > 0 AND due <= ? THEN 1 ELSE 0 END) AS due,
-              COUNT(*) AS total
-       FROM cards`,
-      Date.now(),
-    )) ?? { learned: 0, due: 0, total: 0 }
   );
 }
 

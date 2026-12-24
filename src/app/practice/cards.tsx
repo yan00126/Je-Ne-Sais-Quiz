@@ -1,49 +1,44 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
-import { Example, POOL, Prompt, sayWord, WordTitle } from '../../components/lesson/parts';
-import { LearnWord, PickWord, TypeWord, type OnAnswer, type PickMode, type TypeMode } from '../../components/lesson/WordSteps';
-import { outcomeColor, ResultBanner } from '../../components/ResultBanner';
+import { Example, POOL, Prompt, Result, sayWord, WordTitle } from '../../components/lesson/parts';
+import { PickWord, TypeWord, type OnAnswer } from '../../components/lesson/WordSteps';
+import { Mimi } from '../../components/Mimi';
 import { Body, Button, Card, Footer, H1, QuietButton, Screen, shade, tap, tint } from '../../components/ui';
 import { WORD_AUDIO } from '../../data/recordings';
-import { STARTER_VOCAB } from '../../data/vocab';
 import { markActive } from '../../lib/activity';
-import { answerHistory, exerciseFor, KNOWN, makeCloze, phraseKind, recognitionSteps, type ExerciseKind } from '../../lib/answer';
+import { exerciseFor, makeCloze, phraseKind, type ExerciseKind } from '../../lib/answer';
 import { play } from '../../lib/audio';
 import { afterReview, mergeStudyQueue, studyQueue } from '../../lib/cardQueue';
-import { addToDailyVocab, getDailyVocab, getSeenWordIds, getStudyQueue, logAttempt, logWordMistake, newWordLimit, NEW_CARDS_PER_DAY, saveReview, type NewWordLimit, type ReviewCard } from '../../lib/db';
+import { getReviewCard, getSeenWordIds, getStudyQueue, type ReviewCard } from '../../lib/db';
 import type { Outcome } from '../../lib/feedback';
+import { gradeWord } from '../../lib/gradeWord';
 import { matchItems, type MatchItem } from '../../lib/matching';
-import type { DailyVocab } from '../../lib/plan';
-import { Rating, review, State, type Grade } from '../../lib/srs';
+import { stopSpeech } from '../../lib/speech';
+import { Rating, State, type Grade } from '../../lib/srs';
 import { useStudyTimer } from '../../lib/useStudyTimer';
-import { classifyMiss, type Miss } from '../../lib/wordMistakes';
+import type { Miss } from '../../lib/wordMistakes';
 import { buildTiles, checkOrder, type Tile } from '../../lib/wordOrder';
 import { makeStyles, useTheme } from '../../theme/ThemeProvider';
 
-const PREVIEWS: ExerciseKind[] = ['build', 'match', 'choice', 'clozeChoice', 'listen'];
+const PREVIEWS: ExerciseKind[] = ['build', 'match', 'choice', 'clozeChoice', 'listen', 'dictation', 'meaning', 'cloze'];
 
+// Free practice: the words due for review, for as long as you like. No goal and no new words here, those belong to
+// the daily lesson. A wrong answer comes back after a few other words.
 export default function Cards() {
   const db = useSQLiteContext();
   useStudyTimer('vocab');
   const [queue, setQueue] = useState<ReviewCard[] | null>(null);
   const [reviewed, setReviewed] = useState(0);
-  // Today's fixed vocab task (see getDailyVocab). Null until loaded, or if it can't be read.
-  const [daily, setDaily] = useState<DailyVocab | null>(null);
   const [now, setNow] = useState(Date.now);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
-  // Today's new-word allowance, to say when a pile of reviews made it smaller.
-  const [newWords, setNewWords] = useState<NewWordLimit | null>(null);
   const grading = useRef(false);
-  // The wrong answer given for the card on screen, saved once its review is saved (see miss and grade).
-  const pendingMiss = useRef<Miss | null>(null);
-  const dailyLoads = useRef(0); // only the latest load of the daily task may set it
 
-  // Web only, for the fold check: /practice/cards?exercise=build&card=v087 shows that word (else the current card)
-  // as that kind of question (build, match, choice or clozeChoice). The iPhone app ignores these.
+  // Web only, for the fold check: /practice/cards?exercise=build&card=v087 shows that word as that kind of question,
+  // and saves nothing. The iPhone app ignores these.
   const params = useLocalSearchParams<{ exercise?: string; card?: string }>();
   const preview = Platform.OS === 'web' && PREVIEWS.includes(params.exercise as ExerciseKind) ? (params.exercise as ExerciseKind) : null;
 
@@ -51,98 +46,68 @@ export default function Cards() {
     useCallback(() => {
       let active = true;
       setNow(Date.now());
+      if (preview) {
+        getReviewCard(db, params.card ?? 'v001').then((c) => active && setQueue(c ? [{ ...c, state: State.Review }] : []));
+        return () => { active = false; };
+      }
       // The words already met load with the queue, so the first matching question can use them.
       Promise.all([getStudyQueue(db), getSeenWordIds(db).catch(() => new Set<string>())]).then(([cards, ids]) => {
-        const refreshedAt = Date.now();
         if (!active) return;
         setSeen(ids);
-        newWordLimit(db).then((n) => { if (active) setNewWords(n); }).catch(() => {});
-        setQueue((previous) => mergeStudyQueue(previous ?? [], cards, refreshedAt));
-        // Takes today's set if this is the first look at the queue today, before any card is graded.
-        const load = ++dailyLoads.current;
-        getDailyVocab(db, cards).then((d) => { if (active && load === dailyLoads.current) setDaily(d); }).catch(() => {});
+        setQueue((previous) => mergeStudyQueue(previous ?? [], cards, Date.now()));
       }).catch(() => {
-        if (active) setError('Impossible de charger les cartes. Réessayez en rouvrant cette page.');
+        if (active) setError('Impossible de charger les mots. Réessayez en rouvrant cette page.');
       });
-      const timer = setInterval(() => setNow(Date.now()), 1000);
-      return () => { active = false; clearInterval(timer); };
+      return () => { active = false; };
     }, [db]),
   );
 
+  const { card, nextDue } = studyQueue(queue ?? [], now);
+  // The clock only runs while waiting for a word to come back.
+  const waiting = queue !== null && !card && nextDue !== null;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+
   if (!queue) return error ? <Screen><Body>{error}</Body></Screen> : null;
 
-  const next = studyQueue(queue, now);
-  const previewWord = preview && next.card ? STARTER_VOCAB.find((v) => v.id === params.card) : undefined;
-  const card = previewWord && next.card ? ({ ...next.card, ...previewWord } as ReviewCard) : next.card;
-  const nextDue = next.nextDue;
   if (!card) {
-    if (nextDue !== null) {
-      return (
-        <Screen>
-          <H1>Petite pause !</H1>
-          {daily?.left === 0 && <Body>Objectif du jour atteint !</Body>}
-          {!!daily?.left && (
-            <Body>
-              Encore {daily.left} {daily.left === 1 ? 'carte' : 'cartes'} à revoir une fois pour terminer l’objectif du jour.
-            </Body>
-          )}
-          <Body>Prochaine carte dans {Math.max(1, Math.ceil((nextDue - now) / 60_000))} min.</Body>
-          <Body muted>Vos cartes en apprentissage reviendront à l’heure prévue. Vous pouvez pratiquer une autre compétence en attendant.</Body>
-        </Screen>
-      );
-    }
     return (
-      <Screen>
-        <H1>C'est tout pour aujourd'hui !</H1>
-        <Body muted>
-          {reviewed > 0 ? `${reviewed} ${reviewed === 1 ? 'carte revue' : 'cartes revues'}. ` : ''}Revenez demain pour les prochaines révisions.
-        </Body>
+      <Screen footer={<Button title="Retour" onPress={() => (router.canGoBack() ? router.back() : router.replace('/practice'))} />}>
+        <View style={{ alignItems: 'center', gap: 10, paddingTop: 24 }}>
+          <Mimi size={110} mood="cheer" />
+          <H1>{waiting ? 'Petite pause !' : 'Tout est revu !'}</H1>
+          {reviewed > 0 && <Body>{`${reviewed} ${reviewed === 1 ? 'réponse' : 'réponses'} aujourd’hui.`}</Body>}
+          <Body muted>
+            {waiting
+              ? `Le prochain mot revient dans ${Math.max(1, Math.ceil((nextDue! - now) / 60_000))} min.`
+              : 'Les nouveaux mots arrivent dans la leçon du jour, puis reviennent ici quand il est temps de les revoir.'}
+          </Body>
+        </View>
       </Screen>
     );
   }
 
-  // `hold`: right, but not proof the word is known (matched by elimination). It is saved as a part score,
-  // so the word stays at the same step instead of moving on to harder questions.
-  // `known`: « Je connais ce mot » on a new word. It is graded "Easy", so it comes back in about nine days,
-  // straight to typing (KNOWN skips the recognition questions), and the next new word takes its place
-  // in today's task, so the day still has its full share of words to learn.
-  async function grade(g: Grade, hold = false, known = false) {
+  const cloze = makeCloze(card.fr, card.example);
+  const kind: ExerciseKind = preview ?? exerciseFor(card, cloze !== null, phraseKind(card.fr));
+
+  // The answer is saved on « Continuer », so a save that fails can be tried again.
+  async function grade(g: Grade, extra: { hold?: boolean; miss?: Miss } = {}) {
     if (!card || grading.current) return;
+    if (preview) return setQueue([]);
     grading.current = true;
     setSaving(true);
     setError(null);
     try {
-      // A word answered wrong while new gets four recognition questions but only has two learning steps,
-      // so the last ones come on later days. A right pick there only shows the word is recognised, so it
-      // counts as "Hard": "Good" would tell the scheduler it is remembered and push it out for days
-      // before it is typed again. (A word that lapses later has four relearning steps, see srs.ts.)
-      const recognising = card.state === State.Review && card.streak < recognitionSteps(cloze !== null, card.missed).length;
-      if (recognising && g === Rating.Good && kind !== 'build') g = Rating.Hard;
-      const next = review(card, g, new Date());
-      await saveReview(db, next, card.reps === 0);
-      if (known) await logAttempt(db, 'vocab', card.id, KNOWN.score, KNOWN.total);
-      else await logAttempt(db, 'vocab', card.id, g === Rating.Again ? 0 : 1, hold ? 2 : 1);
-      if (known) {
-        // The replacement: a new word the queue doesn't have yet. Not fatal if it can't be read.
-        const inQueue = new Set((queue ?? []).map((c) => c.id));
-        const fresh = await getStudyQueue(db).catch(() => [] as ReviewCard[]);
-        const added = fresh.filter((c) => c.reps === 0 && !inQueue.has(c.id)).slice(0, 1);
-        await addToDailyVocab(db, added.map((c) => c.id)).catch(() => {});
-        if (added.length) setQueue((current) => current && [...current, ...added]);
-      }
-      // After the save, so a retry or a double tap doesn't save the mistake twice.
-      const missed = pendingMiss.current;
-      pendingMiss.current = null;
-      if (missed) saveMiss(missed);
+      const typed = kind === 'build' || !['choice', 'clozeChoice', 'listen', 'match'].includes(kind);
+      const next = await gradeWord(db, card, g, { typed, exercise: kind, ...extra });
       setReviewed((n) => n + 1);
-      const load = ++dailyLoads.current;
-      getDailyVocab(db).then((d) => { if (load === dailyLoads.current) setDaily(d); }).catch(() => {});
       // A wrong answer starts the word over with recognition questions (see exerciseFor).
-      const history = known
-        ? answerHistory([KNOWN])
-        : { streak: g === Rating.Again ? 0 : hold ? card.streak : card.streak + 1, missed: card.missed || g === Rating.Again };
+      const again = g === Rating.Again;
+      const history = { streak: again ? 0 : extra.hold ? card.streak : card.streak + 1, missed: card.missed || again };
       setQueue((current) => current && afterReview(current, { ...card, ...next, ...history }));
-      setSeen((ids) => (ids.has(card.id) ? ids : new Set([...ids, card.id])));
       setNow(next.last_review ?? now);
     } catch {
       setError('Impossible d’enregistrer la réponse. Réessayez.');
@@ -152,97 +117,45 @@ export default function Cards() {
     }
   }
 
-  // What went wrong, for « Mes points faibles ». The exercise reports it just before grading; it is saved
-  // with the review. A failure here never blocks the card.
-  function miss(m: Miss) {
-    pendingMiss.current = m;
-  }
-  function saveMiss(m: Miss) {
-    if (!card) return;
-    try {
-      const c = classifyMiss(card.fr, m, kind, STARTER_VOCAB, card.id);
-      if (!c) return;
-      logWordMistake(db, { cardId: card.id, exercise: kind, expected: m.expected ?? card.fr, given: m.given, type: c.type, confusedWith: c.confusedWith, ruleId: c.ruleId }).catch(() => {});
-    } catch {
-      // Not worth interrupting the session for.
-    }
-  }
-
-  const cloze = makeCloze(card.fr, card.example);
-  const kind: ExerciseKind = preview ?? exerciseFor(card, cloze !== null, phraseKind(card.fr));
   const key = `${card.id}-${card.reps}-${queue.length}`;
-  const fewerNew = newWords !== null && newWords.limit < NEW_CARDS_PER_DAY;
-
+  const props = { card, onGrade: grade, saving };
   return (
     <Screen fieldAtEnd>
-      <Body muted>
-        {daily?.left === 0
-          ? 'Objectif du jour atteint · cartes en plus'
-          : `${daily?.left ?? queue.length} ${(daily?.left ?? queue.length) === 1 ? 'carte restante' : 'cartes restantes'}`}
-        {fewerNew ? ` · ${newWords.limit} nouveau${newWords.limit > 1 ? 'x' : ''} seulement` : ''}
-      </Body>
+      <Body muted>{`${queue.length} ${queue.length === 1 ? 'mot' : 'mots'} à revoir`}</Body>
       {error && <Body>{error}</Body>}
-      {kind === 'choice' || kind === 'clozeChoice' || kind === 'listen' ? (
-        <ChoiceExercise
-          key={key}
-          card={card}
-          mode={kind === 'clozeChoice' ? 'cloze' : kind}
-          isNew={card.reps === 0}
-          onGrade={grade}
-          onKnown={() => {
-            markActive();
-            grade(Rating.Easy, false, true);
-          }}
-          onMiss={miss}
-          saving={saving}
-        />
-      ) : kind === 'match' ? (
-        <MatchExercise key={key} card={card} seen={seen} onGrade={grade} onMiss={miss} saving={saving} />
+      {kind === 'match' ? (
+        <MatchExercise key={key} seen={seen} {...props} />
       ) : kind === 'build' ? (
-        <BuildExercise key={key} card={card} onGrade={grade} onMiss={miss} saving={saving} />
+        <BuildExercise key={key} {...props} />
       ) : (
-        <TypedExercise key={key} card={card} mode={kind} onGrade={grade} onMiss={miss} saving={saving} />
+        <WordExercise key={key} kind={kind} {...props} />
       )}
     </Screen>
   );
 }
 
-type ExerciseProps = { card: ReviewCard; onGrade: (g: Grade) => void; onMiss: (m: Miss) => void; saving: boolean };
+type ExerciseProps = { card: ReviewCard; onGrade: (g: Grade, extra?: { hold?: boolean; miss?: Miss }) => void; saving: boolean };
 
-// The same question pages as in the lesson. The answer is saved on « Continuer », so a failed save can be retried.
-function useAnswer({ onGrade, onMiss, saving }: ExerciseProps, isNew = false) {
+// The same question pages as in the lesson.
+function WordExercise({ card, kind, onGrade, saving }: ExerciseProps & { kind: Exclude<ExerciseKind, 'match' | 'build'> }) {
   const answer = useRef<Parameters<OnAnswer> | null>(null);
-  return {
+  const page = {
+    card,
     onAnswer: (...a: Parameters<OnAnswer>) => {
       markActive();
       answer.current = a;
     },
     onNext: () => {
-      if (!answer.current || saving) return;
-      const [g, { miss }] = answer.current;
-      // A guess on a word never seen before isn't a mistake worth analysing.
-      if (miss && !isNew) onMiss(miss);
-      // Right just after being shown the word: it is not known yet, so it counts as "Hard".
-      onGrade(isNew && g === Rating.Good ? Rating.Hard : g);
+      if (answer.current && !saving) onGrade(answer.current[0], { miss: answer.current[1].miss });
     },
   };
-}
-
-// Pick the right word (or, `listen`, its meaning). A new word is taught first; « Je le connais déjà » skips it.
-function ChoiceExercise({ mode, isNew, onKnown, ...props }: ExerciseProps & { mode: PickMode; isNew: boolean; onKnown: () => void }) {
-  const [taught, setTaught] = useState(!isNew);
-  const answer = useAnswer(props, isNew);
-  if (!taught) return <LearnWord card={props.card} tag="Nouveau mot" onNext={() => setTaught(true)} onKnown={onKnown} />;
-  return <PickWord card={props.card} mode={mode} {...answer} />;
-}
-
-function TypedExercise({ mode, ...props }: ExerciseProps & { mode: TypeMode }) {
-  return <TypeWord card={props.card} mode={mode} {...useAnswer(props)} />;
+  if (kind === 'choice' || kind === 'clozeChoice' || kind === 'listen') return <PickWord mode={kind === 'clozeChoice' ? 'cloze' : kind} {...page} />;
+  return <TypeWord mode={kind} {...page} />;
 }
 
 // Long phrases: tap the words in order to build the phrase from its meaning. Tapping a placed word
 // sends it back. A couple of spare words from the same theme make the last pick more than a formality.
-function BuildExercise({ card, onGrade, onMiss, saving }: { card: ReviewCard; onGrade: (g: Grade) => void; onMiss: (m: Miss) => void; saving: boolean }) {
+function BuildExercise({ card, onGrade, saving }: ExerciseProps) {
   const t = useTheme();
   const styles = useStyles();
   const tiles = useMemo(() => buildTiles(card, POOL, `${card.id}:${card.reps}:${card.lapses}`), [card.id, card.reps, card.lapses]);
@@ -252,7 +165,10 @@ function BuildExercise({ card, onGrade, onMiss, saving }: { card: ReviewCard; on
   const outcome: Outcome = result === 'correct' ? 'correct' : 'wrong';
   const done = useRef(false);
   const sayLater = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(sayLater.current), []);
+  useEffect(() => () => {
+    clearTimeout(sayLater.current);
+    stopSpeech();
+  }, []);
 
   function finish(r: 'correct' | 'wrong' | 'unknown') {
     if (done.current) return;
@@ -294,22 +210,24 @@ function BuildExercise({ card, onGrade, onMiss, saving }: { card: ReviewCard; on
           })}
         </View>
       )}
-      <Footer>
-        {!answered ? (
-          <>
-            <Button title="Vérifier" disabled={!picked.length} onPress={() => finish(checkOrder(picked, card.fr) ? 'correct' : 'wrong')} />
-            <QuietButton title="Je ne sais pas" onPress={() => finish('unknown')} />
-          </>
-        ) : (
-          <ResultBanner outcome={outcome} title={result === 'correct' ? 'Correct !' : result === 'unknown' ? 'À retenir' : 'Pas tout à fait'} onListen={() => sayWord(card)}>
-            <Button title="Continuer" disabled={saving} color={outcomeColor(t, outcome)} onPress={() => {
-                if (result !== 'correct') onMiss({ given: result === 'unknown' ? '' : picked.map((p) => p.text).join(' ') });
-                onGrade(result === 'correct' ? Rating.Good : Rating.Again);
-              }}
-            />
-          </ResultBanner>
-        )}
-      </Footer>
+      {!answered ? (
+        <Footer>
+          <Button title="Vérifier" disabled={!picked.length} onPress={() => finish(checkOrder(picked, card.fr) ? 'correct' : 'wrong')} />
+          <QuietButton title="Je ne sais pas" onPress={() => finish('unknown')} />
+        </Footer>
+      ) : (
+        <Result
+          outcome={outcome}
+          title={result === 'unknown' ? 'À retenir' : undefined}
+          onListen={() => sayWord(card)}
+          disabled={saving}
+          onNext={() =>
+            result === 'correct'
+              ? onGrade(Rating.Good)
+              : onGrade(Rating.Again, { miss: { given: result === 'unknown' ? '' : picked.map((p) => p.text).join(' ') } })
+          }
+        />
+      )}
     </>
   );
 }
@@ -319,19 +237,7 @@ function BuildExercise({ card, onGrade, onMiss, saving }: { card: ReviewCard; on
 // never part of a wrong pair. The three other words are practice.
 // A word left for the very last pair is matched by elimination: that counts as right but "Hard", and the
 // word stays at this step. Giving up after the word was already paired keeps that pair.
-function MatchExercise({
-  card,
-  seen,
-  onGrade,
-  onMiss,
-  saving,
-}: {
-  card: ReviewCard;
-  seen: ReadonlySet<string>;
-  onGrade: (g: Grade, hold?: boolean) => void;
-  onMiss: (m: Miss) => void;
-  saving: boolean;
-}) {
+function MatchExercise({ card, seen, onGrade, saving }: ExerciseProps & { seen: ReadonlySet<string> }) {
   const t = useTheme();
   const styles = useStyles();
   // Fixed while the question is on screen, even when the words already met change.
@@ -353,7 +259,10 @@ function MatchExercise({
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const flash = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(flash.current), []);
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(() => () => {
+    timers.current.forEach(clearTimeout);
+    stopSpeech();
+  }, []);
 
   function tryPair(f: string | null, e: string | null) {
     setFr(f);
@@ -432,8 +341,8 @@ function MatchExercise({
           <Example card={card} />
         </View>
       )}
-      <Footer>
-        {!answered ? (
+      {!answered ? (
+        <Footer>
           <QuietButton
             title="Je ne sais pas"
             onPress={() => {
@@ -442,29 +351,22 @@ function MatchExercise({
               timers.current.push(setTimeout(() => sayWord(card), 450));
             }}
           />
-        ) : (
-          <ResultBanner
-            outcome={outcome}
-            title={passed ? 'Correct !' : gaveUp ? 'À retenir' : 'Pas tout à fait'}
-            onListen={() => sayWord(card)}
-            detail={byElimination ? 'Trouvé en dernier : on le revoit encore' : passed || gaveUp ? undefined : `${card.fr} : ${card.en}`}
-          >
-            <Button
-              title="Continuer"
-              disabled={saving}
-              color={outcomeColor(t, outcome)}
-              onPress={() => {
-                if (!passed) {
-                  const other = left.find((i) => i.id === mixedWith);
-                  onMiss(other ? { given: other.fr, confusedWith: other.id } : { given: '' });
-                }
-                if (byElimination) onGrade(Rating.Hard, true);
-                else onGrade(passed ? Rating.Good : Rating.Again);
-              }}
-            />
-          </ResultBanner>
-        )}
-      </Footer>
+        </Footer>
+      ) : (
+        <Result
+          outcome={outcome}
+          title={gaveUp ? 'À retenir' : undefined}
+          detail={byElimination ? 'Trouvé en dernier : on le revoit encore' : passed || gaveUp ? undefined : `${card.fr} : ${card.en}`}
+          onListen={() => sayWord(card)}
+          disabled={saving}
+          onNext={() => {
+            if (byElimination) return onGrade(Rating.Hard, { hold: true });
+            if (passed) return onGrade(Rating.Good);
+            const other = left.find((i) => i.id === mixedWith);
+            onGrade(Rating.Again, { miss: other ? { given: other.fr, confusedWith: other.id } : { given: '' } });
+          }}
+        />
+      )}
     </>
   );
 }
@@ -564,10 +466,10 @@ const useStyles = makeStyles((t) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bank: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
+  bank: { marginTop: 'auto', flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
   tile: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: t.radius.field, borderWidth: 2, borderBottomWidth: 4, minHeight: 48, justifyContent: 'center' },
   tileText: { fontSize: 18, fontWeight: '700' },
-  matchGrid: { flexDirection: 'row', gap: 10 },
+  matchGrid: { flexDirection: 'row', gap: 10, marginTop: 'auto' },
   matchColumn: { flex: 1, gap: 10 },
   matchTile: { minHeight: 64, paddingVertical: 8, paddingHorizontal: 10, borderRadius: t.radius.field, borderWidth: 2, borderBottomWidth: 4, alignItems: 'center', justifyContent: 'center' },
   matchWord: { fontSize: 17, fontWeight: '700', textAlign: 'center' },

@@ -46,7 +46,7 @@ test('a lesson goes review, discover, understand, express, recap, and stays abou
 test('a first lesson has nothing to review and starts with something to learn', () => {
   const l = buildLesson(input({ due: [], mistakes: [], oldDrills: [] }));
   assert.equal(stageProgress(l)[0].stage, 'discover');
-  assert.equal(l.steps[1].kind, 'learn');
+  assert.equal(l.steps[0].kind, 'learn');
 });
 
 test('a word is always taught before it is asked, and typed at the end', () => {

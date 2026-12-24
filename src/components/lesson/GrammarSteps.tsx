@@ -62,7 +62,7 @@ export function DrillStep({ step, api }: { step: Extract<LessonStep, { kind: 'dr
       <Prompt icon="git-compare" tag={step.tries ? 'Encore une fois' : rule.title}>
         {blank ? 'Quel mot va dans la phrase ?' : 'Choisissez la bonne réponse'}
       </Prompt>
-      <Card style={{ minHeight: 112, justifyContent: 'center' }}>
+      <Card style={{ flexGrow: 1, maxHeight: 220, minHeight: 112, justifyContent: 'center' }}>
         <Blank sentence={drill.prompt} answer={picked === null ? null : drill.choices[0]} outcome={picked === null ? null : right ? 'correct' : 'wrong'} />
       </Card>
       <Options options={options} picked={picked} onPick={pick} />

@@ -250,7 +250,7 @@ const useStyles = makeStyles((t) => ({
   card: { gap: 6 },
   count: { fontSize: 14, fontWeight: '700', color: t.colors.muted },
   input: {
-    borderWidth: t.button === 'brutal' ? 2.5 : 2,
+    borderWidth: t.line.frame,
     borderColor: t.colors.border,
     backgroundColor: t.colors.card,
     borderRadius: t.radius.field,

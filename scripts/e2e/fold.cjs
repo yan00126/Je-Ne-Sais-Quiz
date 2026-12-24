@@ -21,27 +21,45 @@ const SIZES = [
   { id: 'iphone15', name: 'iPhone 15', width: 390, height: 844 - 47 - 34, keyboard: 336 - 34 },
 ];
 
+// Tallest bottom bar under a question before it is answered, with some margin.
+const REACH = 130;
+
+// Each theme has its own text font, so the font tells which one is on screen.
+const FONT = { Bonbon: 'Nunito', Cahier: 'SpaceGrotesk', Métro: 'Figtree' };
+const inTheme = (page, theme) =>
+  page
+    .waitForFunction(
+      (font) => [...document.querySelectorAll('[dir=auto]')].some((e) => getComputedStyle(e).fontFamily.includes(font)),
+      FONT[theme],
+      { timeout: 5000 },
+    )
+    .then(() => true, () => false);
+
 // steps: { text | re | label, exact?, wait? } to tap (label = accessibility label), { option: n } for the nth answer, { fill } to type in the first text field.
 // expect: what must be fully visible: buttons by text (string = exact, RegExp, or { re, all: n } for at least n buttons that
-// must all show) or { label }, fields by { placeholder }.
+// must all show) or { label }, fields by { placeholder }. { answers: n }: at least n answers to choose from, all visible
+// and just above the bottom bar, within reach of the thumb.
 // The eight tiles of the matching question for the first new word (fixed by its seed, with no word met yet).
 const MATCH_V001 = ['un logiciel', 'un vêtement', 'un logement', 'un paiement', 'software', 'housing, accommodation', 'a piece of clothing', 'a payment'].map((label) => ({ label }));
 const SCENARIOS = [
   { id: 'today', route: '/', expect: ['Commencer la leçon', 'Découvrir'] },
   { id: 'practice', route: '/practice', expect: ['Vocabulaire', 'Écouter'] },
-  // A new word is taught first, then asked: all four options on the first screen.
-  { id: 'vocab', route: '/practice/cards', expect: ['C’est retenu', 'Je le connais déjà'] },
-  { id: 'vocab-choice', route: '/practice/cards', steps: [{ text: 'C’est retenu', exact: true, wait: 900 }], expect: ['Je ne sais pas', { label: 'un logement' }, { label: 'un logiciel' }, { label: 'un paiement' }, { label: 'un vêtement' }] },
-  { id: 'vocab-answered', route: '/practice/cards', steps: [{ text: 'C’est retenu', exact: true, wait: 900 }, { label: 'un paiement', wait: 900 }], expect: ['Continuer'] },
+  // Vocabulary: `?exercise=` shows one word as one kind of question, without saving. Nothing is due on a new install.
+  { id: 'vocab', route: '/practice/cards', expect: ['Tout est revu !', 'Retour'] },
+  { id: 'vocab-choice', route: '/practice/cards?exercise=choice&card=v001', expect: ['Je ne sais pas', { answers: 4 }] },
+  { id: 'vocab-answered', route: '/practice/cards?exercise=choice&card=v001', steps: [{ label: 'un paiement', wait: 900 }], expect: ['Continuer', { label: 'un logement' }] },
+  // Right: one line, then the next question comes by itself.
+  { id: 'vocab-right', route: '/practice/cards?exercise=choice&card=v001', steps: [{ label: 'un logement', wait: 300 }], expect: ['Correct !', 'Continuer', { answers: 4 }] },
+  { id: 'vocab-next', route: '/practice/cards?exercise=choice&card=v001', steps: [{ label: 'un logement', wait: 4300 }], expect: ['Tout est revu !'] },
   // Fill-in-the-blank choice on the longest example sentence in the deck.
-  { id: 'vocab-cloze', route: '/practice/cards?exercise=clozeChoice&card=v1474', steps: [{ text: 'C’est retenu', exact: true, wait: 900 }], expect: ['Je ne sais pas', 'handicap', 'anxiété', 'article', 'candidat'] },
+  { id: 'vocab-cloze', route: '/practice/cards?exercise=clozeChoice&card=v1474', expect: ['Je ne sais pas', 'handicap', { answers: 4 }] },
   // Matching: all eight tiles and the button, then the result once every pair is found.
   { id: 'vocab-match', route: '/practice/cards?exercise=match&card=v001', steps: [{ label: 'un logement' }], expect: ['Je ne sais pas', ...MATCH_V001] },
   { id: 'vocab-match-all', route: '/practice/cards?exercise=match&card=v001', steps: [['un logiciel', 'software'], ['un vêtement', 'a piece of clothing'], ['un paiement', 'a payment'], ['un logement', 'housing, accommodation']].flat().map((label) => ({ label })), expect: ['Continuer'] },
   { id: 'vocab-match-done', route: '/practice/cards?exercise=match&card=v001', steps: [{ text: 'Je ne sais pas', exact: true, wait: 900 }], expect: ['Continuer'] },
   // Listening: hear the word, pick its meaning. Then the answer, with the word shown.
-  { id: 'vocab-listen', route: '/practice/cards?exercise=listen&card=v001', steps: [{ text: 'C’est retenu', exact: true, wait: 900 }], expect: ['Je ne sais pas', { label: 'Réécouter' }, ...['housing, accommodation', 'software', 'a payment', 'a piece of clothing'].map((label) => ({ label }))] },
-  { id: 'vocab-listen-answered', route: '/practice/cards?exercise=listen&card=v001', steps: [{ text: 'C’est retenu', exact: true, wait: 900 }, { label: 'a payment', wait: 900 }], expect: ['Continuer'] },
+  { id: 'vocab-listen', route: '/practice/cards?exercise=listen&card=v001', expect: ['Je ne sais pas', { label: 'Réécouter' }, { answers: 4 }] },
+  { id: 'vocab-listen-answered', route: '/practice/cards?exercise=listen&card=v001', steps: [{ label: 'a payment', wait: 900 }], expect: ['Continuer'] },
   // Word-order question on a long phrase: all tiles, and the buttons, on the first screen with half the words placed.
   { id: 'vocab-build', route: '/practice/cards?exercise=build&card=v2381', steps: [{ label: 'il' }, { label: 'est' }], expect: ['Vérifier', 'Je ne sais pas', { label: 'important' }, { label: 'que' }] },
   { id: 'vocab-build-answered', route: '/practice/cards?exercise=build&card=v087', steps: [{ label: 'd’une' }, { label: 'part' }, { label: 'd’autre' }, { label: 'part' }, { text: 'Vérifier', exact: true, wait: 900 }], expect: ['Continuer'] },
@@ -67,26 +85,25 @@ const SCENARIOS = [
   { id: 'shadowing-playing-b2', route: '/practice/shadowing', steps: [{ text: 'Par niveau', exact: true }, { text: 'Avancé', exact: true }, { re: '^Commencer · ', wait: 1500 }, { text: 'Voir la traduction', exact: true }], expect: [{ label: 'Pause' }, { label: 'Suivante' }, { label: 'Arrêter la série' }] },
   { id: 'shadowing-options', route: '/practice/shadowing', steps: [{ text: 'Par niveau', exact: true }, { label: 'Options de la série', wait: 900 }], expect: ['Longue', 'Masqué', 'OK'] },
   { id: 'dialogue-hints', route: '/practice/dialogue', steps: [{ text: 'Indice', exact: true }, { text: 'Indice', exact: true }], expect: ['Je réponds', 'Indice'] },
-  // Weak points and the way to the grammar cards on the first screen of « Mes erreurs ».
-  { id: 'mistakes', route: '/mistakes', expect: ['Ajouter un mot', 'Mes points faibles', 'Règles de grammaire'] },
+  // Weak points on the first screen of « Mes erreurs ».
+  { id: 'mistakes', route: '/mistakes', expect: ['Ajouter un mot', 'Mes points faibles'] },
   { id: 'mistakes-keyboard', route: '/mistakes', keyboard: true, steps: [{ text: 'Ajouter un mot', exact: true, wait: 900 }, { fill: 'un loyer' }], expect: [{ placeholder: 'Sens (anglais ou chinois)' }, 'Ajouter aux cartes'] },
   { id: 'grammar', route: '/grammar', expect: [{ placeholder: 'Chercher : subjonctif, dont, depuis…' }, 'Le genre des noms'] },
   { id: 'grammar-search-keyboard', route: '/grammar', keyboard: true, steps: [{ fill: 'subjonctif' }], expect: [{ placeholder: 'Chercher : subjonctif, dont, depuis…' }, 'Quand utiliser le subjonctif'] },
   // A rule card opens in a bottom sheet: its close button and its pitfall show without a scroll.
   { id: 'grammar-rule', route: '/grammar', steps: [{ text: 'Les phrases avec « si »', exact: true, wait: 900 }], expect: [{ label: 'Fermer' }, 'Erreur fréquente'] },
-  { id: 'progress', route: '/progress', expect: [{ label: 'Réglages' }, /^(01 )?Mes erreurs/] },
-  { id: 'progress-settings', route: '/progress', steps: [{ label: 'Réglages', wait: 900 }], expect: ['Style de l’appli', 'Voix française'] },
+  { id: 'progress', route: '/progress', expect: [{ label: 'Réglages' }, 'aujourd’hui', 'Votre semaine'] },
+  { id: 'progress-settings', route: '/progress', steps: [{ label: 'Réglages', wait: 900 }], expect: ['Style de l’appli', 'Voix française', 'Enchaîner les mots', 'Sons des réponses'] },
   // Last, because the words answered here are graded for real.
   // The daily lesson, opened (unsaved) at its first step of each kind: `?step=`.
-  { id: 'lesson-intro', route: '/lesson?step=intro', expect: ['C’est parti', { label: 'Quitter la leçon' }] },
-  { id: 'lesson-learn', route: '/lesson?step=learn', expect: ['C’est retenu', 'Je le connais déjà', { label: 'Écouter le mot' }] },
-  { id: 'lesson-check', route: '/lesson?step=check', expect: ['Comment dit-on en français ?', 'Je ne sais pas'] },
+  { id: 'lesson-learn', route: '/lesson?step=learn', expect: ['C’est retenu', 'Je le connais déjà', { label: 'Écouter le mot' }, { label: 'Quitter la leçon' }, 'Découvrir'] },
+  { id: 'lesson-check', route: '/lesson?step=check', expect: ['Comment dit-on en français ?', 'Je ne sais pas', { answers: 4 }] },
   { id: 'lesson-check-answered', route: '/lesson?step=check', steps: [{ text: 'Je ne sais pas', exact: true, wait: 900 }], expect: ['Continuer'] },
   { id: 'lesson-rule', route: '/lesson?step=rule', expect: ['À moi d’essayer'] },
-  { id: 'lesson-drill', route: '/lesson?step=drill', expect: ['Revoir la règle'] },
+  { id: 'lesson-drill', route: '/lesson?step=drill', expect: ['Revoir la règle', { answers: 2 }] },
   { id: 'lesson-listen', route: '/lesson?step=listen', expect: ['Écouter'] },
   { id: 'lesson-listen-heard', route: '/lesson?step=listen', steps: [{ text: 'Écouter', exact: true, wait: 2500 }], expect: ['Répondre aux questions'] },
-  { id: 'lesson-question', route: '/lesson?step=question', expect: [/^(Réécouter le document|Relire le texte)$/] },
+  { id: 'lesson-question', route: '/lesson?step=question', expect: [/^(Réécouter le document|Relire le texte)$/, { answers: 3 }] },
   { id: 'lesson-dictation', route: '/lesson?step=dictation', keyboard: true, expect: ['Vérifier', { placeholder: / mots à écrire$/ }] },
   { id: 'lesson-dictation-answered', route: '/lesson?step=dictation', steps: [{ fill: 'Bonjour à tous' }, { text: 'Vérifier', exact: true, wait: 900 }], expect: ['Continuer'] },
   { id: 'lesson-read', route: '/lesson?step=read', expect: ['J’ai lu'] },
@@ -113,6 +130,7 @@ const fakeSpeech = () => {
 };
 
 function locate(page, want) {
+  if (want.answers) return page.locator('[data-testid=option]');
   if (want instanceof RegExp) return page.getByText(want);
   if (want.re) return page.getByText(new RegExp(want.re));
   if (want.placeholder) return page.getByPlaceholder(want.placeholder, typeof want.placeholder === 'string' ? { exact: true } : {});
@@ -165,7 +183,13 @@ async function visibility(locator, all) {
         const name = `${sc.id}-${theme.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}-${size.id}`;
         try {
           await page.setViewportSize({ width: size.width, height: size.height });
-          await page.goto(BASE + sc.route);
+          // The page just left may still hold the web database: the saved style can't be read and the default one shows.
+          for (let left = 4; ; left--) {
+            await page.goto(BASE + sc.route);
+            if (await inTheme(page, theme)) break;
+            if (!left) throw new Error(`not shown in ${theme}`);
+            await page.waitForTimeout(500);
+          }
           // Ready when the first thing to tap or to check is there (its absence is reported below), plus the entry animation.
           const first = sc.steps?.[0] ?? sc.expect[0];
           const ready = first.fill !== undefined ? page.locator('textarea,input') : first.option !== undefined ? page.locator('[data-testid=option]') : locate(page, first.text ?? first);
@@ -191,8 +215,13 @@ async function visibility(locator, all) {
           }
           await page.screenshot({ path: `${OUT}/${name}.png` });
           for (const want of sc.expect) {
-            const v = await visibility(locate(page, want), want.all);
-            if (v !== 'ok') failures.push(`${name}: « ${want.label || want.placeholder || want.re || want} » ${v}`);
+            let v = await visibility(locate(page, want), want.all || want.answers);
+            if (v === 'ok' && want.answers) {
+              const last = await locate(page, want).last().boundingBox();
+              const gap = page.viewportSize().height - (last.y + last.height);
+              if (gap > REACH) v = `${Math.round(gap)} px above the bottom`;
+            }
+            if (v !== 'ok') failures.push(`${name}: « ${want.label || want.placeholder || want.re || (want.answers ? 'answers' : want)} » ${v}`);
           }
         } catch (e) {
           failures.push(`${name}: ${e.message.split('\n')[0]}`);

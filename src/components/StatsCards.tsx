@@ -6,7 +6,7 @@ import { makeStyles, useTheme } from '../theme/ThemeProvider';
 import type { Theme } from '../theme/themes';
 
 // One blue, light to dark: the further along a word is, the darker it gets.
-const ramp = (t: Theme) => ({ learning: tint(t.colors.accent, 0.3), known: tint(t.colors.accent, 0.62), mastered: t.colors.accent, unseen: t.id === 'cahier' ? '#E9E2CF' : t.colors.track });
+const ramp = (t: Theme) => ({ learning: tint(t.colors.accent, 0.3), known: tint(t.colors.accent, 0.62), mastered: t.colors.accent, unseen: t.colors.unseen });
 
 const WEEKDAY = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
 const LONG_DAY = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -25,37 +25,23 @@ function Stat({ value, label }: { value: string; label: string }) {
 
 const CHART_H = 120;
 
-// hideStats: the page already shows today / streak / week in its own header, so only the chart is drawn.
 export function StudyTimeCard({
   days,
-  streak,
   tracking,
-  title = 'Temps d’étude',
-  hideStats,
+  title,
 }: {
   days: Day[];
-  streak: number;
   tracking: boolean;
-  title?: string;
-  hideStats?: boolean;
+  title: string;
 }) {
   const t = useTheme();
   const styles = useStyles();
   const [picked, setPicked] = useState(days.length - 1);
-  const today = days.at(-1)?.minutes ?? 0;
-  const week = days.reduce((sum, d) => sum + d.minutes, 0);
   const top = Math.max(DAILY_GOAL_MIN, ...days.map((d) => d.minutes));
   const sel = days[picked] ?? days.at(-1);
   return (
     <Card>
       <H2>{title}</H2>
-      {!hideStats && (
-        <View style={styles.statRow}>
-          <Stat value={formatMinutes(today)} label="aujourd’hui" />
-          <Stat value={`${streak} j`} label={streak > 1 ? 'jours de suite' : 'jour de suite'} />
-          <Stat value={formatMinutes(week)} label="sur 7 jours" />
-        </View>
-      )}
       {sel && (
         <Text style={styles.caption}>
           {LONG_DAY.format(sel.date)} : <Text style={styles.captionStrong}>{formatMinutes(sel.minutes)}</Text>
@@ -112,7 +98,7 @@ export function WordsCard({ tiers, newThisWeek, due }: { tiers: WordTiers; newTh
       <View style={styles.statRow}>
         <Stat value={String(learned)} label={`mots appris sur ${total}`} />
         <Stat value={`+${newThisWeek}`} label="nouveaux sur 7 jours" />
-        <Stat value={String(due)} label="à revoir maintenant" />
+        <Stat value={String(due)} label="à revoir aujourd’hui" />
       </View>
       <View style={styles.stack}>
         {parts.map((p) =>
@@ -137,9 +123,9 @@ const useStyles = makeStyles((t) => ({
   statRow: { flexDirection: 'row', gap: 8 },
   stat: {
     flex: 1,
-    backgroundColor: t.id === 'cahier' ? t.colors.bg : t.colors.soft,
+    backgroundColor: t.colors.track,
     borderRadius: t.radius.field,
-    borderWidth: t.id === 'cahier' ? 2 : 0,
+    borderWidth: t.line.outline,
     borderColor: t.colors.ink,
     padding: 10,
     gap: 2,
@@ -152,16 +138,15 @@ const useStyles = makeStyles((t) => ({
   goalLine: { position: 'absolute', left: 0, right: 0, borderTopWidth: 1, borderStyle: 'dashed', borderColor: t.colors.muted },
   goalLabel: { position: 'absolute', right: 0, bottom: 2, fontSize: 11, color: t.colors.muted },
   barSlot: { flex: 1, height: '100%', alignItems: 'center', justifyContent: 'flex-end' },
-  // The bars take each theme's shape: candy pills (Bonbon), outlined blocks (Cahier), signal posts (Métro).
   bar: {
     width: '60%',
     maxWidth: 28,
     backgroundColor: ramp(t).known,
-    ...(t.id === 'bonbon'
-      ? { borderRadius: 99 }
-      : t.id === 'cahier'
-        ? { borderWidth: 2, borderColor: t.colors.ink, borderBottomWidth: 0 }
-        : { borderTopLeftRadius: 6, borderTopRightRadius: 6 }),
+    borderTopLeftRadius: t.radius.bar / 9,
+    borderTopRightRadius: t.radius.bar / 9,
+    borderWidth: t.line.outline,
+    borderBottomWidth: 0,
+    borderColor: t.colors.ink,
   },
   barPicked: { backgroundColor: t.colors.accent },
   dayRow: { flexDirection: 'row', gap: 2 },

@@ -13,7 +13,7 @@ import { speakFr, speakScript, stopSpeech } from '../../lib/speech';
 import { makeStyles, useTheme } from '../../theme/ThemeProvider';
 import { Mimi } from '../Mimi';
 import { Body, Button, Card, Footer, H2, QuietButton, Row, Sheet, textColor } from '../ui';
-import { Field, Options, Prompt, Result, sayWord, Waves, WordTitle, type Option, type StepApi } from './parts';
+import { Field, nb, Options, Prompt, Result, sayWord, Waves, WordTitle, type Option, type StepApi } from './parts';
 
 const DOCS = new Map<string, ComprehensionItem>([...LISTENING, ...READING].map((d) => [d.id, d]));
 const VOCAB = new Map(STARTER_VOCAB.map((v) => [v.id, v]));
@@ -139,9 +139,12 @@ export function QuestionStep({ step, api }: { step: Extract<LessonStep, { kind: 
 
   return (
     <>
-      <Prompt icon={oral ? 'headset' : 'book'} tag={old ? `Question déjà manquée · ${doc.title}` : step.tries ? `Encore une fois · ${doc.title}` : doc.title}>
-        {q.prompt}
+      <Prompt icon={oral ? 'headset' : 'book'} tag={old ? 'Question déjà manquée' : step.tries ? 'Encore une fois' : undefined}>
+        {doc.title}
       </Prompt>
+      <Card style={s.question}>
+        <Text style={s.questionText}>{nb(q.prompt)}</Text>
+      </Card>
       <Options options={options} picked={picked} onPick={pick} />
       {picked === null ? (
         <Footer>
@@ -320,11 +323,13 @@ export function ReadStep({ step, api, today }: { step: Extract<LessonStep, { kin
 
 const useStyles = makeStyles((t) => ({
   listen: { alignItems: 'center', gap: 6, paddingVertical: 20 },
+  question: { flexGrow: 1, maxHeight: 200, minHeight: 72, justifyContent: 'center' },
+  questionText: { fontSize: 21, lineHeight: 28, fontWeight: '700', textAlign: 'center', color: t.colors.ink },
   help: { fontSize: 15, lineHeight: 21, fontWeight: '500', textAlign: 'center', color: t.colors.muted },
   text: { fontSize: 18, lineHeight: 29, fontWeight: '500', color: t.colors.ink },
   proof: { fontSize: 18, fontWeight: '700', color: t.colors.ink, backgroundColor: t.id === 'cahier' ? t.colors.soft : t.skills.reading.bg },
   gloss: { fontSize: 18, textDecorationLine: 'underline', textDecorationStyle: 'dotted', textDecorationColor: t.colors.muted },
-  glossToday: { fontWeight: '800', color: t.id === 'cahier' ? t.colors.ink : t.colors.accentText, textDecorationColor: t.colors.accent },
+  glossToday: { fontWeight: '800', color: t.colors.onSoft, textDecorationColor: t.colors.accent },
   glossOn: { backgroundColor: t.colors.soft },
   meaning: { alignItems: 'center', gap: 2, paddingBottom: 2 },
   meaningEn: { fontSize: 16, fontWeight: '500', textAlign: 'center', color: t.colors.muted },
