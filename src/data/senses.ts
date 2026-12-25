@@ -97,6 +97,15 @@ export const OTHER_SENSE: Record<string, readonly string[]> = {
   r098: ['départ', 'paie'],
   r099: ['brut'],
   r100: ['de plus', 'remarquer'],
+  r101: ['se perdre', 'perdre', 'commerce'],
+  r102: ['demande'],
+  r103: ['comme', 'demande', 'terrain', 'complexe'],
+  r104: ['annonce'],
+  r105: ['place'],
+  r106: ['compte'],
+  r107: ['de plus', 'chargé'],
+  r108: ['sortir'],
+  r110: ['sortir'],
 };
 // Too common and too many uses for a card to explain it in passing.
 export const NEVER_IN_CONTEXT: readonly string[] = ['pour'];

@@ -66,6 +66,7 @@ const SCENARIOS = [
   { id: 'listening', route: '/practice/listening', steps: [{ text: 'Documents', exact: true }], expect: ['Écouter', 'Nombres'] },
   { id: 'listening-answered', route: '/practice/listening', steps: [{ text: 'Documents', exact: true }, { text: 'Écouter', exact: true, wait: 2500 }, { text: 'Répondre aux questions', exact: true, wait: 900 }, { option: 0, wait: 1200 }], expect: ['Continuer'] },
   { id: 'reading', route: '/practice/reading', expect: ['J’ai lu'] },
+  { id: 'reading-article', route: '/practice/reading', steps: [{ text: 'Presse (B2)', exact: true, wait: 900 }], expect: ['J’ai lu', /^D’après/] },
   { id: 'reading-answered', route: '/practice/reading', steps: [{ text: 'J’ai lu', exact: true, wait: 900 }, { option: 0, wait: 1200 }], expect: ['Continuer'] },
   { id: 'reading-text', route: '/practice/reading', steps: [{ text: 'J’ai lu', exact: true, wait: 900 }, { text: 'Relire le texte', exact: true, wait: 900 }], expect: [{ label: 'Fermer' }] },
   { id: 'reading-result', route: '/practice/reading', steps: [{ text: 'J’ai lu', exact: true, wait: 900 }, { option: 0, wait: 900 }, { text: 'Continuer', exact: true, wait: 900 }, { option: 0, wait: 900 }, { text: 'Continuer', exact: true, wait: 1200 }], expect: [/^\d sur \d$/, 'Document suivant'] },

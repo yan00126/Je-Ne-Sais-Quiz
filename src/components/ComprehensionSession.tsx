@@ -119,7 +119,7 @@ export function ComprehensionSession({ skill, items, header }: { skill: 'listeni
           {level && change === null && <LevelProgress state={level} />}
           <Card>
             <H2>{adaptive ? 'Ce que vous avez entendu' : item.title}</H2>
-            <DocText text={item.text} />
+            <DocText doc={item} />
           </Card>
           <Footer>
             <Button title="Document suivant" onPress={load} />

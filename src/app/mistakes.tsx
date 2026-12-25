@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { RuleSheet } from '../components/GrammarViews';
+import { SourceLine } from '../components/lesson/parts';
 import { Body, Button, Card, Footer, H2, Screen, Sheet, tap } from '../components/ui';
 import { LISTENING, READING } from '../data/comprehension';
 import { RULE_BY_ID, type GrammarRule } from '../data/grammar';
@@ -61,6 +62,7 @@ export default function Mistakes() {
               </View>
             ))}
             {q.explanation && <Body>{q.explanation}</Body>}
+            {item.source && <SourceLine source={item.source} />}
             <Body muted>{item.text}</Body>
             <Button title="Compris" variant="outline" onPress={() => understood(m.id)} />
           </Card>

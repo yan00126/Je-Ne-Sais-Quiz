@@ -5,17 +5,22 @@ export type Question = {
   explanation?: string; // why the answer is right, shown after answering and in the mistake log
 };
 
+// What the licence asks to show with an adapted article.
+export type Source = { title: string; author: string; translator?: string; url: string };
+
 export type ComprehensionItem = {
   id: string;
   level: 'A2' | 'B1' | 'B2';
   title: string;
   // Reading: the text shown on screen. Listening: the script read aloud by text-to-speech.
   text: string;
+  source?: Source; // only for a text adapted from a published article
   questions: Question[];
 };
 
 import { READING_A2 } from './reading/a2.ts';
 import { READING_B1 } from './reading/b1.ts';
+import { READING_ARTICLES } from './reading/articles.ts';
 import { READING_B2 } from './reading/b2.ts';
 import { balanced } from './reading/balance.ts';
 import { LISTENING_A2 } from './listening/a2.ts';
@@ -442,7 +447,7 @@ const READING_CORE: ComprehensionItem[] = [
 ];
 
 // The first 12 texts, then the rest by level (A2, B1, B2).
-export const READING: ComprehensionItem[] = [...READING_CORE, ...balanced([...READING_A2, ...READING_B1, ...READING_B2])];
+export const READING: ComprehensionItem[] = [...READING_CORE, ...balanced([...READING_A2, ...READING_B1, ...READING_B2, ...READING_ARTICLES])];
 
 const LISTENING_CORE: ComprehensionItem[] = [
   {

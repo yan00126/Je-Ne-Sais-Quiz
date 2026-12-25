@@ -1,14 +1,17 @@
 import { useLocalSearchParams } from 'expo-router';
 import { Storage } from 'expo-sqlite/kv-store';
 import { useState } from 'react';
-import { View } from 'react-native';
 import { ComprehensionSession } from '../../components/ComprehensionSession';
+import { ModeTabs } from '../../components/ModeTabs';
 import { NumberDictation } from '../../components/NumberDictation';
-import { Button } from '../../components/ui';
 import { LISTENING } from '../../data/comprehension';
 import { CATEGORY_BY_ID, type CategoryId } from '../../lib/numbers';
 
 type Mode = 'documents' | 'numbers';
+const MODES = [
+  { id: 'documents', title: 'Documents' },
+  { id: 'numbers', title: 'Nombres' },
+] as const;
 const MODE_KEY = 'listeningMode';
 
 function savedMode(): Mode {
@@ -36,16 +39,7 @@ export default function Listening() {
     } catch {}
   }
 
-  const tabs = (
-    <View style={{ flexDirection: 'row', gap: 8 }}>
-      <View style={{ flex: 1 }}>
-        <Button title="Documents" variant={mode === 'documents' ? 'solid' : 'outline'} onPress={() => choose('documents')} />
-      </View>
-      <View style={{ flex: 1 }}>
-        <Button title="Nombres" variant={mode === 'numbers' ? 'solid' : 'outline'} onPress={() => choose('numbers')} />
-      </View>
-    </View>
-  );
+  const tabs = <ModeTabs modes={MODES} current={mode} onPick={choose} />;
 
   return mode === 'numbers' ? (
     <NumberDictation key="numbers" header={tabs} only={only} onlyTier={onlyTier} />

@@ -13,7 +13,7 @@ import { speakFr, speakScript, stopSpeech } from '../../lib/speech';
 import { makeStyles, useTheme } from '../../theme/ThemeProvider';
 import { Mimi } from '../Mimi';
 import { Body, Button, Card, Footer, H2, QuietButton, Row, Sheet, textColor } from '../ui';
-import { Field, nb, Options, Prompt, Result, sayWord, Waves, WordTitle, type Option, type StepApi } from './parts';
+import { Field, nb, Options, Prompt, Result, sayWord, SourceLine, Waves, WordTitle, type Option, type StepApi } from './parts';
 
 const DOCS = new Map<string, ComprehensionItem>([...LISTENING, ...READING].map((d) => [d.id, d]));
 const VOCAB = new Map(STARTER_VOCAB.map((v) => [v.id, v]));
@@ -171,23 +171,30 @@ export function QuestionStep({ step, api }: { step: Extract<LessonStep, { kind: 
         </Result>
       )}
       <Sheet visible={open} title={doc.title} onClose={() => setOpen(false)}>
-        <DocText text={doc.text} proof={picked !== null ? proof : null} />
+        <DocText doc={doc} proof={picked !== null ? proof : null} />
       </Sheet>
     </>
   );
 }
 
-// A document's text; `proof` is the sentence with the answer, marked.
-export function DocText({ text, proof }: { text: string; proof?: string | null }) {
+// A document's text with its credit; `proof` is the sentence with the answer, marked.
+export function DocText({ doc, proof }: { doc: ComprehensionItem; proof?: string | null }) {
   const s = useStyles();
+  const { text, source } = doc;
   const at = proof ? text.indexOf(proof) : -1;
-  if (at < 0) return <Text style={s.text}>{text}</Text>;
   return (
-    <Text style={s.text}>
-      {text.slice(0, at)}
-      <Text style={s.proof}>{proof}</Text>
-      {text.slice(at + proof!.length)}
-    </Text>
+    <>
+      {source && <SourceLine source={source} />}
+      {at < 0 ? (
+        <Text style={s.text}>{text}</Text>
+      ) : (
+        <Text style={s.text}>
+          {text.slice(0, at)}
+          <Text style={s.proof}>{proof}</Text>
+          {text.slice(at + proof!.length)}
+        </Text>
+      )}
+    </>
   );
 }
 
@@ -238,7 +245,7 @@ export function DictationStep({ step, api }: { step: Extract<LessonStep, { kind:
         </>
       )}
       <Sheet visible={open} title={doc?.title ?? ''} onClose={() => setOpen(false)}>
-        <DocText text={doc?.text ?? ''} proof={step.sentence} />
+        {doc && <DocText doc={doc} proof={step.sentence} />}
       </Sheet>
     </>
   );
@@ -285,6 +292,7 @@ export function ReadStep({ step, api, today }: { step: Extract<LessonStep, { kin
       </Prompt>
       <Card>
         <H2>{doc.title}</H2>
+        {doc.source && <SourceLine source={doc.source} />}
         <Text style={s.text}>
           {parts.map((p, i) =>
             p.id ? (

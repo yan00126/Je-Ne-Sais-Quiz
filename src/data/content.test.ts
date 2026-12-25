@@ -68,6 +68,16 @@ test('the right answer does not stand out as the longest choice', () => {
   for (const q of questions) assert.equal(q.choices.length, 4, q.prompt);
 });
 
+test('every text adapted from an article credits its author and links to it', () => {
+  const adapted = READING.filter((i) => i.source);
+  assert.ok(adapted.length >= 10);
+  for (const { id, source } of adapted) {
+    assert.ok(source!.author.trim() && source!.title.trim(), `${id}: no author or title`);
+    // The credit line names Global Voices and its licence: another site needs its own.
+    assert.match(source!.url, /^https:\/\/fr\.globalvoices\.org\/\d{4}\/\d\d\/\d\d\/\d+\/$/, id);
+  }
+});
+
 test('the documents contain at least half of the vocabulary cards', () => {
   // New words are taught from the day's documents, so a card found in none of them is learned without a context.
   const words = new Set([...LISTENING, ...READING].flatMap((d) => glossText(d, STARTER_VOCAB).flatMap((p) => p.id ?? [])));

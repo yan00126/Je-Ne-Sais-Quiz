@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Animated, Easing, Linking, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import type { Source } from '../../data/comprehension';
 import { REAL_EXAMPLES, WORD_AUDIO, type Recording } from '../../data/recordings';
 import { STARTER_VOCAB, TOPICS } from '../../data/vocab';
 import { markActive } from '../../lib/activity';
@@ -184,6 +185,23 @@ function Credit({ rec }: { rec: Recording }) {
   );
 }
 
+// Credit for a text adapted from a published article: the author, the story, its licence, and that it was changed.
+export function SourceLine({ source }: { source: Source }) {
+  const s = useStyles();
+  return (
+    <View style={s.source}>
+      <Text style={s.sourceText} onPress={() => Linking.openURL(source.url)} accessibilityRole="link">
+        D’après {source.author}
+        {source.translator ? ` (trad. ${source.translator})` : ''}, Global Voices. <Text style={s.sourceLink}>Lire l’article original</Text>
+      </Text>
+      <Text style={s.sourceText} onPress={() => Linking.openURL(LICENCE)} accessibilityRole="link">
+        Texte raccourci et reformulé · <Text style={s.sourceLink}>CC BY 3.0</Text>
+      </Text>
+    </View>
+  );
+}
+const LICENCE = 'https://creativecommons.org/licenses/by/3.0/deed.fr';
+
 export type Option = { key: string; text: string; note?: string; correct: boolean };
 
 // Answers to choose from. One tap answers; then the right one turns green, a wrong pick turns red, and each
@@ -355,6 +373,9 @@ const useStyles = makeStyles((t) => {
     exampleText: { fontSize: 17, lineHeight: 24, fontWeight: '500', color: t.colors.ink },
     exampleEn: { fontSize: 14, lineHeight: 20, color: t.colors.muted },
     mark: { fontSize: 17, fontWeight: '800', color: t.colors.onSoft },
+    source: { gap: 6 },
+    sourceText: { fontSize: 13, lineHeight: 18, fontWeight: '500', color: t.colors.muted },
+    sourceLink: { textDecorationLine: 'underline' },
     credit: { fontSize: 11, color: t.colors.muted, textAlign: 'center', marginTop: 4 },
     // Just above the bottom bar, where the thumb is, whatever the length of the question.
     options: { marginTop: 'auto', gap: 10 },
