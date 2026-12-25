@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
 import { HeaderHeightContext } from 'expo-router/react-navigation';
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   Animated,
   Keyboard,
@@ -24,17 +24,27 @@ import type { Theme } from '../theme/themes';
 // Lets a <Footer> anywhere inside a Screen put its buttons in that Screen's bottom bar.
 const FooterSlot = createContext<((node: ReactNode) => void) | null>(null);
 
+// True while the keyboard leaves little room: what is above the text field then gets smaller, so the
+// question, the field and the buttons are all on screen together.
+const ScrollEnd = createContext<() => void>(() => {});
+// Brings the end of the page into view, e.g. the answers once the result panel has taken part of the screen.
+export const useScrollToEnd = () => useContext(ScrollEnd);
+const Compact = createContext(false);
+export const useCompact = () => useContext(Compact);
+
 // A scrolling page. Buttons given with `footer` or <Footer> stay pinned at the bottom, above the keyboard when it
 // is open, so the next action never needs a scroll. `followEnd` keeps the newest content in view as the page grows
 // (a chat). `fieldAtEnd`: what goes with the text field is at the end of the page, so scroll there when the keyboard opens.
 // A text field goes in the `footer` prop, never in <Footer>: <Footer> reaches the bar one render late.
 export function Screen({
   children,
+  header,
   footer: footerProp,
   followEnd,
   fieldAtEnd,
 }: {
   children: ReactNode;
+  header?: ReactNode; // stays at the top while the page scrolls
   footer?: ReactNode;
   followEnd?: boolean;
   fieldAtEnd?: boolean;
@@ -49,18 +59,23 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const bottom = inTabs ? 0 : insets.bottom;
   const scroll = useRef<ScrollViewInstance>(null);
+  const toEnd = useCallback(() => scroll.current?.scrollToEnd({ animated: true }), []);
   const keyboard = useKeyboardOpen(() => fieldAtEnd && scroll.current?.scrollToEnd({ animated: true }));
+  const compact = useWindowDimensions().height < 480 || keyboard;
   // followEnd: only when the content grows after the first layout, so the page still opens at the top.
   const height = useRef(0);
   return (
     <View style={[s.fill, { backgroundColor: t.colors.bg }]}>
       {t.id === 'cahier' && <GridPaper />}
+      {header}
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={headerHeight}>
         <FooterSlot.Provider value={setSlot}>
+          <Compact.Provider value={compact}>
+          <ScrollEnd.Provider value={toEnd}>
           <ScrollView
             ref={scroll}
             style={s.fill}
-            contentContainerStyle={s.screen}
+            contentContainerStyle={[s.screen, footer ? s.screenAboveBar : null, compact && s.screenCompact]}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={
               followEnd
@@ -73,6 +88,8 @@ export function Screen({
           >
             {children}
           </ScrollView>
+          </ScrollEnd.Provider>
+          </Compact.Provider>
         </FooterSlot.Provider>
         {footer ? <BottomBar paddingBottom={keyboard ? 10 : Math.max(bottom, 12)}>{footer}</BottomBar> : null}
       </KeyboardAvoidingView>
@@ -145,7 +162,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
   }, [visible, slide]);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={s.sheetWrap}>
+      <KeyboardAvoidingView style={s.sheetWrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={s.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
         <Animated.View
           accessibilityViewIsModal
@@ -178,7 +195,7 @@ export function Sheet({ visible, title, onClose, children }: { visible: boolean;
             {children}
           </ScrollView>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -278,6 +295,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={title}
       accessibilityState={{ disabled }}
       onPress={() => {
         tap();
@@ -308,6 +326,30 @@ export function Button({
   );
 }
 
+// A secondary choice under the main button (« Je ne sais pas »): plain text, so one button stands out per screen.
+export function QuietButton({ title, onPress, disabled, icon }: { title: string; onPress: () => void; disabled?: boolean; icon?: ComponentProps<typeof Ionicons>['name'] }) {
+  const t = useTheme();
+  const s = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => {
+        tap();
+        onPress();
+      }}
+      style={({ pressed }) => [s.quiet, (pressed || disabled) && { opacity: 0.5 }]}
+    >
+      {icon && <Ionicons name={icon} size={18} color={t.colors.onSoft} />}
+      <Text style={s.quietText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+        {title}
+      </Text>
+    </Pressable>
+  );
+}
+
 // A thin progress bar in the theme's style.
 export function Bar({ pct, color }: { pct: number; color?: string }) {
   const t = useTheme();
@@ -321,7 +363,10 @@ export function Bar({ pct, color }: { pct: number; color?: string }) {
 
 const useStyles = makeStyles((t) => ({
   fill: { flex: 1 },
-  screen: { padding: 16, gap: 14, paddingBottom: 40 },
+  // At least as tall as the window, so what is pushed down with `marginTop: 'auto'` (the answers) sits just above the bar.
+  screen: { flexGrow: 1, padding: 16, gap: 14, paddingBottom: 40 },
+  screenAboveBar: { paddingBottom: 16 },
+  screenCompact: { paddingTop: 6, gap: 10, paddingBottom: 12 },
   row: { flexDirection: 'row', gap: 8 },
   footer: {
     paddingHorizontal: 16,
@@ -329,7 +374,7 @@ const useStyles = makeStyles((t) => ({
     gap: 8,
     backgroundColor: t.colors.bg,
     borderTopWidth: t.button === 'brutal' ? 2.5 : 1,
-    borderTopColor: t.button === 'brutal' ? t.colors.ink : t.colors.border,
+    borderTopColor: t.colors.border,
   },
   footerPlain: { borderTopWidth: 0, backgroundColor: 'transparent', paddingHorizontal: 20, paddingTop: 8 },
   sheetWrap: { flex: 1, justifyContent: 'flex-end' },
@@ -355,7 +400,7 @@ const useStyles = makeStyles((t) => ({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: t.button === 'brutal' ? t.colors.card : t.colors.soft,
-    ...(t.button === 'brutal' ? { borderWidth: 2, borderColor: t.colors.ink } : null),
+    borderWidth: t.line.outline, borderColor: t.colors.ink,
   },
   grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflow: 'hidden' },
   gridH: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#E9E2CF' },
@@ -371,7 +416,7 @@ const useStyles = makeStyles((t) => ({
   },
   h1: { fontFamily: 'head', fontWeight: '800', fontSize: t.headUpper ? 28 : 30, lineHeight: t.headUpper ? 32 : 36, color: t.colors.ink },
   // Cahier keeps capitals for big titles only: its card titles are bold body text, as in the design.
-  h2: { fontFamily: t.headUpper ? 'body' : 'head', fontWeight: '700', fontSize: t.headUpper ? 18 : 20, lineHeight: 25, color: t.colors.ink },
+  h2: { fontFamily: t.titleFont, fontWeight: '700', fontSize: t.headUpper ? 18 : 20, lineHeight: 25, color: t.colors.ink },
   body: { fontSize: 16, lineHeight: 23, fontWeight: '500', color: t.colors.ink },
   label: { fontSize: 13, fontWeight: '800', letterSpacing: 1, color: t.colors.muted, textTransform: 'uppercase' },
   button: {
@@ -379,7 +424,7 @@ const useStyles = makeStyles((t) => ({
     borderRadius: t.radius.button,
     borderWidth: 1.5,
     borderBottomWidth: 4,
-    paddingHorizontal: 18,
+    paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -389,12 +434,14 @@ const useStyles = makeStyles((t) => ({
   // Sinks into its bottom edge when pressed.
   raisedPressed: { borderBottomWidth: 2, transform: [{ translateY: 2 }] },
   buttonText: { fontFamily: 'head', fontWeight: t.id === 'metro' ? '600' : '700', fontSize: t.headUpper ? 16 : 18 },
+  quiet: { minHeight: 44, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  quietText: { fontSize: 16, fontWeight: '700', color: t.colors.onSoft, textDecorationLine: t.button === 'brutal' ? 'underline' : 'none' },
   barTrack: {
     height: 10,
-    borderRadius: t.button === 'brutal' ? 0 : 5,
+    borderRadius: t.radius.bar,
     backgroundColor: t.colors.track,
     overflow: 'hidden',
-    borderWidth: t.button === 'brutal' ? 2 : 0,
+    borderWidth: t.line.outline,
     borderColor: t.colors.ink,
   },
   barFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },

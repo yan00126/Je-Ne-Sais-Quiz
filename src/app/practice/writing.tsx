@@ -198,7 +198,7 @@ const useStyles = makeStyles((t) => ({
     minHeight: 240,
     backgroundColor: t.colors.card,
     borderRadius: t.radius.field,
-    borderWidth: t.button === 'brutal' ? 2.5 : 1.5,
+    borderWidth: t.line.frame,
     borderColor: t.colors.border,
     padding: 14,
     fontSize: 16,

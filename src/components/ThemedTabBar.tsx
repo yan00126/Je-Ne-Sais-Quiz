@@ -9,7 +9,6 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 
 const ICONS: Record<string, [IconName, IconName]> = {
   index: ['sunny-outline', 'sunny'],
-  cards: ['albums-outline', 'albums'],
   practice: ['school-outline', 'school'],
   progress: ['stats-chart-outline', 'stats-chart'],
 };
@@ -27,7 +26,7 @@ export function ThemedTabBar({ state, descriptors, emitter, navigateToTab, inset
           const focused = state.index === i;
           const title = descriptors[route.key].options.title ?? route.name;
           const [outline, filled] = ICONS[route.name] ?? ['ellipse-outline', 'ellipse'];
-          const color = focused ? (t.id === 'cahier' ? t.colors.ink : t.colors.accentText) : t.id === 'cahier' ? t.colors.ink : t.colors.muted;
+          const color = focused ? (t.colors.onSoft) : t.id === 'cahier' ? t.colors.ink : t.colors.muted;
           const onPress = () => {
             const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
             if (!focused && !event.defaultPrevented) {

@@ -37,7 +37,7 @@ function Screens() {
   return (
     <Stack
       screenOptions={{
-        headerTintColor: t.id === 'cahier' ? t.colors.ink : t.colors.accentText,
+        headerTintColor: t.colors.onSoft,
         headerStyle: { backgroundColor: t.colors.bg },
         headerTitleStyle: { color: t.colors.ink, fontSize: 18, ...font(t, 'body', '700') },
         headerBackTitleStyle: font(t, 'body', '600'),
@@ -47,6 +47,9 @@ function Screens() {
       }}
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      {/* Full screen, up from the bottom. Leaving is the header's cross: a swipe would lose the place by accident. */}
+      <Stack.Screen name="lesson" options={{ headerShown: false, animation: 'slide_from_bottom', gestureEnabled: false }} />
+      <Stack.Screen name="practice/cards" options={{ title: 'Vocabulaire' }} />
       <Stack.Screen name="practice/listening" options={{ title: 'Compréhension orale' }} />
       <Stack.Screen name="practice/reading" options={{ title: 'Compréhension écrite' }} />
       <Stack.Screen name="practice/writing" options={{ title: 'Expression écrite' }} />

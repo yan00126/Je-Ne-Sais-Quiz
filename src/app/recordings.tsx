@@ -119,11 +119,11 @@ export default function Recordings() {
               </Pressable>
               <View style={styles.row}>
                 <View style={{ flex: 1 }}>
-                  <Button title="▶︎ Ma voix" variant="outline" onPress={() => play(r)} />
+                  <Button title="Ma voix" icon="play" variant="outline" onPress={() => play(r)} />
                 </View>
                 {r.kind !== 'exam' && (
                   <View style={{ flex: 1 }}>
-                    <Button title="🔊 Modèle" variant="outline" color={t.colors.green} onPress={() => speakFr(r.text)} />
+                    <Button title="Modèle" icon="volume-medium" variant="outline" color={t.colors.green} onPress={() => speakFr(r.text)} />
                   </View>
                 )}
                 <Pressable onPress={() => remove(r)} style={styles.trash} hitSlop={6} accessibilityRole="button" accessibilityLabel="Supprimer">

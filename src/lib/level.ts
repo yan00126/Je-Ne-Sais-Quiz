@@ -1,11 +1,13 @@
 // Adaptive level for comprehension practice. You start at A2 and only get documents of your
 // current level. After WINDOW documents at a level, 80 % right or better moves you up; below
-// 50 % moves you down. The level is replayed from the attempts history, so it needs no table.
+// 50 % moves you down. QUICK documents in a row without a mistake move you up at once: no need to
+// spend a week on texts that are too easy. The level is replayed from the attempts history, so it needs no table.
 
 export type Level = 'A2' | 'B1' | 'B2';
 export const LEVELS: Level[] = ['A2', 'B1', 'B2'];
 
 export const WINDOW = 5; // documents looked at before deciding
+export const QUICK = 3;
 export const PROMOTE_AT = 0.8;
 export const DEMOTE_BELOW = 0.5;
 
@@ -29,6 +31,11 @@ export function currentLevel(history: Attempt[]): LevelState {
     // Documents of another level (from before this logic existed) don't count toward this one.
     if (a.level !== LEVELS[i]) continue;
     recent = [...recent, a].slice(-WINDOW);
+    if (i < LEVELS.length - 1 && recent.length >= QUICK && accuracyOf(recent.slice(-QUICK)) === 1) {
+      i++;
+      recent = [];
+      continue;
+    }
     if (recent.length < WINDOW) continue;
     const acc = accuracyOf(recent)!;
     if (acc >= PROMOTE_AT && i < LEVELS.length - 1) {

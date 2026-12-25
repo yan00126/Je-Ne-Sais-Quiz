@@ -58,6 +58,6 @@ export default function Grammar() {
 }
 
 const useStyles = makeStyles((t) => ({
-  input: { borderWidth: t.button === 'brutal' ? 2.5 : 1.5, borderColor: t.colors.border, backgroundColor: t.colors.card, borderRadius: t.radius.field, padding: 12, fontSize: 16, color: t.colors.ink },
+  input: { borderWidth: t.line.frame, borderColor: t.colors.border, backgroundColor: t.colors.card, borderRadius: t.radius.field, padding: 12, fontSize: 16, color: t.colors.ink },
   topic: { fontSize: 14, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase', color: t.colors.muted, marginTop: 6 },
 }));

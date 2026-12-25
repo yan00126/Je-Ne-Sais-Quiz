@@ -16,7 +16,6 @@ export default function TabsLayout() {
     >
       {/* Today and Progrès draw their own titles, so they have no header bar. */}
       <Tabs.Screen name="index" options={{ title: "Aujourd'hui", headerShown: false }} />
-      <Tabs.Screen name="cards" options={{ title: 'Vocabulaire' }} />
       <Tabs.Screen name="practice" options={{ title: 'Pratique' }} />
       <Tabs.Screen name="progress" options={{ title: 'Progrès', headerShown: false }} />
     </Tabs>

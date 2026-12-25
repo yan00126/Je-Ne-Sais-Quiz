@@ -1,19 +1,17 @@
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { ProgressBonbon, ProgressCahier, ProgressMetro, type ProgressData } from '../../components/ProgressViews';
+import { ProgressView, type ProgressData } from '../../components/ProgressView';
 import {
   getActiveDays,
-  getDeckStats,
-  getOpenMistakes,
   getSkillStats,
+  getStudyQueue,
   getStudySessions,
   getWordTiers,
   newWordsThisWeek,
   type Skill,
 } from '../../lib/db';
 import { lastDays, minutesBySkill, streak } from '../../lib/stats';
-import { useTheme } from '../../theme/ThemeProvider';
 
 const FOUR: { skill: Skill; title: string }[] = [
   { skill: 'listening', title: 'Compréhension orale' },
@@ -23,17 +21,15 @@ const FOUR: { skill: Skill; title: string }[] = [
 ];
 
 export default function Progress() {
-  const theme = useTheme();
   const db = useSQLiteContext();
   const [data, setData] = useState<ProgressData | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       (async () => {
-        const [stats, deck, mistakes, sessions, activeDays, tiers, newWords] = await Promise.all([
+        const [stats, queue, sessions, activeDays, tiers, newWords] = await Promise.all([
           getSkillStats(db),
-          getDeckStats(db),
-          getOpenMistakes(db),
+          getStudyQueue(db),
           getStudySessions(db),
           getActiveDays(db),
           getWordTiers(db),
@@ -62,15 +58,12 @@ export default function Progress() {
           }),
           tiers,
           newWords,
-          due: deck.due ?? 0,
-          mistakes: mistakes.length,
+          due: queue.length,
         });
       })();
     }, [db]),
   );
 
   if (!data) return null;
-  if (theme.id === 'cahier') return <ProgressCahier {...data} />;
-  if (theme.id === 'metro') return <ProgressMetro {...data} />;
-  return <ProgressBonbon {...data} />;
+  return <ProgressView {...data} />;
 }

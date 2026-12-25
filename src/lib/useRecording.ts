@@ -7,10 +7,10 @@ import {
   useAudioRecorderState,
 } from 'expo-audio';
 import { useSQLiteContext } from 'expo-sqlite';
-import * as Speech from 'expo-speech';
 import { useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { saveRecording, type RecordingMeta } from './recordings';
+import { stopSpeech } from './speech';
 
 // Record yourself, then play it back. Used by shadowing and the guided dialogues.
 // Each take is kept in « Mes enregistrements » so you can hear your progress later.
@@ -23,13 +23,31 @@ export function useRecording() {
   // Bumped on every new take or reset, so a late save doesn't bring back a cleared take.
   const take = useRef(0);
 
+  const [starting, setStarting] = useState(false);
+  const busy = useRef(false);
+
+  // A second tap while the microphone is opening does nothing.
   async function start() {
+    if (busy.current || state.isRecording) return;
+    busy.current = true;
+    setStarting(true);
+    try {
+      await open();
+    } catch {
+      Alert.alert('Micro indisponible', 'L’enregistrement n’a pas pu commencer. Fermez les autres applis qui utilisent le micro, puis réessayez.');
+    } finally {
+      busy.current = false;
+      setStarting(false);
+    }
+  }
+
+  async function open() {
     const { granted } = await requestRecordingPermissionsAsync();
     if (!granted) {
       Alert.alert('Micro non autorisé', 'Autorisez le micro dans Réglages pour vous enregistrer.');
       return;
     }
-    Speech.stop();
+    stopSpeech(); // the microphone must not hear the model
     player.pause();
     take.current++;
     setUri(null);
@@ -53,7 +71,7 @@ export function useRecording() {
 
   function playMine() {
     if (!uri) return;
-    Speech.stop();
+    stopSpeech();
     player.replace({ uri });
     player.play();
   }
@@ -63,7 +81,7 @@ export function useRecording() {
     setUri(null);
   }
 
-  return { isRecording: state.isRecording, seconds: state.durationMillis / 1000, uri, start, stop, playMine, reset };
+  return { isRecording: state.isRecording, starting, seconds: state.durationMillis / 1000, uri, start, stop, playMine, reset };
 }
 
 export { speakFr } from './speech';

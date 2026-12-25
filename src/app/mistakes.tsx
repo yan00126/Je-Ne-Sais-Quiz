@@ -1,10 +1,10 @@
 import { useSQLiteContext } from 'expo-sqlite';
-import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { RuleSheet } from '../components/GrammarViews';
-import { Body, Button, Card, H2, Screen, tap } from '../components/ui';
+import { SourceLine } from '../components/lesson/parts';
+import { Body, Button, Card, Footer, H2, Screen, Sheet, tap } from '../components/ui';
 import { LISTENING, READING } from '../data/comprehension';
 import { RULE_BY_ID, type GrammarRule } from '../data/grammar';
 import { STARTER_VOCAB } from '../data/vocab';
@@ -21,6 +21,7 @@ export default function Mistakes() {
   const db = useSQLiteContext();
   const [mistakes, setMistakes] = useState<Mistake[] | null>(null);
   const [weak, setWeak] = useState<WeakPoint[]>([]);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     getOpenMistakes(db).then(setMistakes);
@@ -38,9 +39,12 @@ export default function Mistakes() {
 
   return (
     <Screen>
-      <AddWord />
       <WeakPoints points={weak} />
-      {mistakes.length === 0 && <Body muted>Aucune erreur à revoir. Bravo !</Body>}
+      {mistakes.length > 0 ? (
+        <Body muted>Votre leçon du jour vous redemande deux de ces questions à la fois. « Compris » les retire de la liste.</Body>
+      ) : (
+        <Body muted>Aucune question à revoir. Bravo !</Body>
+      )}
       {mistakes.map((m) => {
         const item = ITEMS.get(m.item_id);
         const q = item?.questions[m.question];
@@ -48,17 +52,28 @@ export default function Mistakes() {
         return (
           <Card key={m.id}>
             <Body muted>
-              {m.skill === 'listening' ? 'Compréhension orale' : 'Compréhension écrite'} · {item.title}
+              {m.skill === 'listening' ? 'Écouté' : 'Lu'} · {item.title}
             </Body>
             <H2>{q.prompt}</H2>
-            <Text style={[styles.answer, { color: t.colors.redText }]}>✗ {q.choices[m.picked]}</Text>
-            <Text style={[styles.answer, { color: t.colors.greenText }]}>✓ {q.choices[q.answer]}</Text>
+            {[{ text: q.choices[m.picked], ok: false }, { text: q.choices[q.answer], ok: true }].map((x) => (
+              <View key={String(x.ok)} style={styles.answerRow}>
+                <Ionicons name={x.ok ? 'checkmark-circle' : 'close-circle'} size={20} color={x.ok ? t.colors.greenText : t.colors.redText} />
+                <Text style={[styles.answer, { color: x.ok ? t.colors.greenText : t.colors.redText }]}>{x.text}</Text>
+              </View>
+            ))}
             {q.explanation && <Body>{q.explanation}</Body>}
+            {item.source && <SourceLine source={item.source} />}
             <Body muted>{item.text}</Body>
             <Button title="Compris" variant="outline" onPress={() => understood(m.id)} />
           </Card>
         );
       })}
+      <Footer>
+        <Button title="Ajouter un mot" icon="add" variant="outline" onPress={() => setAdding(true)} />
+      </Footer>
+      <Sheet visible={adding} title="Ajouter un mot inconnu" onClose={() => setAdding(false)}>
+        <AddWord />
+      </Sheet>
     </Screen>
   );
 }
@@ -117,7 +132,6 @@ function WeakPoints({ points }: { points: WeakPoint[] }) {
           </Pressable>
         ))
       )}
-      <Button title="Règles de grammaire" icon="library-outline" variant="outline" onPress={() => router.push('/grammar')} />
       <RuleSheet rule={rule} onClose={() => setRule(null)} />
     </Card>
   );
@@ -139,24 +153,24 @@ function AddWord() {
   }
 
   return (
-    <Card>
-      <H2>Ajouter un mot inconnu</H2>
+    <>
       <TextInput style={styles.input} placeholder="Mot ou expression en français" value={fr} onChangeText={setFr} autoCapitalize="none" />
       <TextInput style={styles.input} placeholder="Sens (anglais ou chinois)" value={meaning} onChangeText={setMeaning} />
       <View>
         <Button title="Ajouter aux cartes" disabled={!fr.trim() || !meaning.trim()} onPress={add} />
       </View>
-      {added && <Body muted>« {added} » ajouté : il apparaîtra dans le vocabulaire du jour.</Body>}
-    </Card>
+      {added && <Body muted>« {added} » ajouté : il arrive dans votre prochaine leçon.</Body>}
+    </>
   );
 }
 
 const useStyles = makeStyles((t) => ({
-  answer: { fontSize: 16, fontWeight: '600' },
+  answerRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  answer: { flex: 1, fontSize: 16, fontWeight: '600' },
   weak: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   weakSep: { borderTopWidth: 1, borderTopColor: t.colors.border },
   rank: { width: 22, fontSize: 18, fontWeight: '800', color: t.colors.accentText, textAlign: 'center' },
   weakTitle: { fontSize: 16, fontWeight: '700', color: t.colors.ink },
   weakDetail: { fontSize: 13, fontWeight: '600', color: t.colors.muted },
-  input: { borderWidth: t.button === 'brutal' ? 2.5 : 1.5, borderColor: t.colors.border, backgroundColor: t.colors.card, borderRadius: t.radius.field, padding: 12, fontSize: 16, color: t.colors.ink },
+  input: { borderWidth: t.line.frame, borderColor: t.colors.border, backgroundColor: t.colors.card, borderRadius: t.radius.field, padding: 12, fontSize: 16, color: t.colors.ink },
 }));

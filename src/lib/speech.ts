@@ -6,6 +6,13 @@ import { pickVoice, rankFrenchVoices, voiceTier } from './voices';
 // Every French text-to-speech in the app goes through here, so it uses the best installed voice
 // (e.g. Amélie Premium) instead of the system default compact voice.
 
+// Recordings of words play through another player (see audio.ts). It registers here how to stop it, so that
+// stopSpeech() silences everything: a recording still loading must not start over the next question.
+let stopRecording = () => {};
+export function onStopSpeech(stop: () => void) {
+  stopRecording = stop;
+}
+
 let chosen: string | null = null; // the voice picked in settings; null = automatic
 let current: Speech.Voice | undefined;
 let second: Speech.Voice | undefined; // a different voice for the other person in a dialogue
@@ -72,23 +79,24 @@ export function speakScript(text: string, options: Speech.SpeechOptions = {}) {
 }
 
 export function speakFr(text: string, slow = false, onDone?: () => void) {
-  Speech.stop();
+  stopSpeech();
   speak(text, { rate: slow ? 0.75 : 1, onDone });
 }
 
 // Says a sample sentence with one voice, without changing the choice.
 export function previewVoice(identifier: string, language: string) {
-  Speech.stop();
+  stopSpeech();
   Speech.speak('Bonjour ! Je vais vous aider à préparer le TCF Canada.', { voice: identifier, language });
 }
 
 // Says a text at an exact rate (1 = the voice's normal speed). onDone is not called when the
 // speech is cut off by stopSpeech(): that reports « stopped », not « done ».
 export function speakAt(text: string, rate: number, onDone?: () => void) {
-  Speech.stop();
+  stopSpeech();
   speak(text, { rate, onDone });
 }
 
 export function stopSpeech() {
+  stopRecording();
   Speech.stop();
 }

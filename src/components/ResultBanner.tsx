@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Animated, Pressable, Text, View } from 'react-native';
-import { answerFeedback, setSoundEnabled, soundEnabled, type Outcome } from '../lib/feedback';
+import { answerFeedback, type Outcome } from '../lib/feedback';
 import { shade, tap, tint } from './ui';
 import { makeStyles, useTheme } from '../theme/ThemeProvider';
 import type { Theme } from '../theme/themes';
@@ -18,16 +18,18 @@ export function outcomeColor(t: Theme, outcome: Outcome) {
 }
 
 // The coloured panel that slides up after an answer is checked. Mounting it plays the haptic and sound,
-// and its speaker button turns the sounds on or off.
+// and `onListen` adds a speaker button to hear the answer (again). Sounds are turned off in Progrès → Réglages.
 export function ResultBanner({
   outcome,
   title,
   detail,
+  onListen,
   children,
 }: {
   outcome: Outcome;
   title: string;
   detail?: string;
+  onListen?: () => void;
   children?: ReactNode;
 }) {
   const t = useTheme();
@@ -39,7 +41,6 @@ export function ResultBanner({
   const fg = brutal ? t.colors.ink : shade(color, 0.1);
   const slide = useRef(new Animated.Value(0)).current;
   const pop = useRef(new Animated.Value(0.3)).current;
-  const [sound, setSound] = useState(soundEnabled);
 
   useEffect(() => {
     answerFeedback(outcome);
@@ -48,12 +49,6 @@ export function ResultBanner({
       Animated.spring(pop, { toValue: 1, friction: 4, tension: 160, useNativeDriver: true }),
     ]).start();
   }, []);
-
-  function toggleSound() {
-    tap();
-    setSoundEnabled(!sound);
-    setSound(!sound);
-  }
 
   return (
     <Animated.View
@@ -72,16 +67,20 @@ export function ResultBanner({
           <Text style={[styles.title, { color: fg }]}>{title}</Text>
           {detail ? <Text style={[styles.detail, { color: brutal ? t.colors.ink : shade(color, 0.2) }]}>{detail}</Text> : null}
         </View>
-        <Pressable
-          accessibilityRole="switch"
-          accessibilityLabel="Sons"
-          accessibilityState={{ checked: sound }}
-          hitSlop={10}
-          onPress={toggleSound}
-          style={styles.sound}
-        >
-          <Ionicons name={sound ? 'volume-high' : 'volume-mute'} size={20} color={fg} />
-        </Pressable>
+        {onListen && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Écouter la réponse"
+            hitSlop={10}
+            onPress={() => {
+              tap();
+              onListen();
+            }}
+            style={({ pressed }) => [styles.listen, { backgroundColor: brutal ? t.colors.card : tint(color, 0.18) }, pressed && { opacity: 0.6 }]}
+          >
+            <Ionicons name="volume-high" size={22} color={fg} />
+          </Pressable>
+        )}
       </View>
       {children}
     </Animated.View>
@@ -96,5 +95,5 @@ const useStyles = makeStyles((t) => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontFamily: 'head', fontWeight: '800', fontSize: 22 },
   detail: { fontSize: 15, fontWeight: '600', marginTop: 2 },
-  sound: { padding: 6, opacity: 0.8 },
+  listen: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
 }));

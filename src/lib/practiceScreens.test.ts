@@ -10,6 +10,16 @@ import * as queue from './cardQueue.ts';
 import * as plan from './plan.ts';
 import * as srs from './srs.ts';
 
+// The real grading, on the test's database functions.
+function gradeWordWith(db: object) {
+  const exports = {};
+  runInNewContext(ts.transpileModule(readFileSync(new URL('./gradeWord.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
+    exports, Date,
+    require: (name: string) => ({ './answer': answer, './db': db, './srs': srs, './wordMistakes': wordMistakes, '../data/vocab': { STARTER_VOCAB: [] } })[name],
+  });
+  return exports;
+}
+
 type Element = { type: string | Function; props: Record<string, any> };
 
 function screen(path: string, database: Record<string, Function> = {}) {
@@ -22,7 +32,7 @@ function screen(path: string, database: Record<string, Function> = {}) {
   const db = {
     pickNextItem: async (_db: object, _skill: string, items: unknown[]) => items[0],
     saveWriting: async () => {}, saveReview: async () => {}, logAttempt: async () => {},
-    getStudyQueue: async () => [], getSeenWordIds: async () => new Set(), getDailyVocab: async () => ({ total: 1, left: 1, waitUntil: null }), newWordLimit: async () => ({ limit: 25, due: 0 }), NEW_CARDS_PER_DAY: 25, addToDailyVocab: async () => {}, ...database,
+    getStudyQueue: async () => [], getSeenWordIds: async () => new Set(), logWordMistake: async () => {}, getReviewCard: async () => null, ...database,
   };
   const stateHook = (initial: any) => {
     const i = cursor++;
@@ -46,10 +56,15 @@ function screen(path: string, database: Record<string, Function> = {}) {
         case 'react/jsx-runtime': return { jsx, jsxs: jsx, Fragment: 'Fragment' };
         case 'react': return { useState: stateHook, useEffect: effectHook, useRef: (initial: any) => stateHook(() => ({ current: initial }))[0], useCallback: (fn: Function) => fn, useMemo: (fn: Function) => fn() };
         case 'react-native': return { View: 'View', Text: 'Text', TextInput: 'TextInput', Pressable: 'Pressable', Platform: { OS: 'ios' } };
-        case 'expo-router': return { useFocusEffect: (effect: () => void) => effectHook(effect, []), useLocalSearchParams: () => ({}) };
+        case 'expo-router': return { router: {}, useFocusEffect: (effect: () => void) => effectHook(effect, []), useLocalSearchParams: () => ({}) };
         case 'expo-sqlite': return { useSQLiteContext: () => db };
         case '@expo/vector-icons/Ionicons': return { default: 'Ionicons' };
-        case '../../components/ui': return { Screen: 'Screen', Body: 'Body', Button: 'Button', Card: 'Card', H1: 'H1', H2: 'H2', Footer: 'Footer', Sheet: 'Sheet' };
+        case '../../components/ui': return { Screen: 'Screen', Body: 'Body', Button: 'Button', Card: 'Card', H1: 'H1', H2: 'H2', Footer: 'Footer', Sheet: 'Sheet', QuietButton: 'Button' };
+        case '../../components/lesson/parts': return { POOL: {}, sayWord() {} };
+        case '../../components/lesson/WordSteps': return { PickWord: 'PickWord', TypeWord: 'TypeWord' };
+        case '../../components/Mimi': return { Mimi: 'Mimi' };
+        case '../../lib/speech': return { stopSpeech() {} };
+        case '../../lib/gradeWord': return gradeWordWith(db);
         case '../../components/ResultBanner': return {};
         case '../../theme/ThemeProvider': return { makeStyles: () => () => ({}), useTheme: () => ({ colors: {} }) };
         case '../../data/prompts': return { WRITING_TASKS };
@@ -100,9 +115,10 @@ function screen(path: string, database: Record<string, Function> = {}) {
   return { render, settle, elements, text, button };
 }
 
-const cardsPath = '../app/(tabs)/cards.tsx';
+const cardsPath = '../app/practice/cards.tsx';
 const writingPath = '../app/practice/writing.tsx';
-const card = { ...srs.newCardRow('test', new Date(0)), fr: 'un logement', en: 'housing', example: 'Un logement.', streak: 0, missed: false };
+// A word seen once, back for its second learning step.
+const card = { ...srs.review(srs.newCardRow('test', new Date(0)), srs.Rating.Again, new Date(0)), fr: 'un logement', en: 'housing', example: 'Un logement.', streak: 0, missed: false };
 const grading = (s: ReturnType<typeof screen>) => {
   const exercise = s.elements().find((e) => e.props.onGrade);
   assert.ok(exercise);
@@ -120,7 +136,7 @@ test('card grading ignores double taps while saving and then waits for FSRS due 
     logAttempt: async () => { logs++; },
   });
   await s.settle();
-  assert.match(s.text(), /1 carte restante/);
+  assert.match(s.text(), /1 mot à revoir/);
   const grade = grading(s).onGrade;
   const first = grade(srs.Rating.Good);
   const second = grade(srs.Rating.Good);
@@ -132,7 +148,7 @@ test('card grading ignores double taps while saving and then waits for FSRS due 
   await Promise.all([first, second]);
   await s.settle();
   assert.equal(logs, 1);
-  assert.match(s.text(), /Prochaine carte dans/);
+  assert.match(s.text(), /Le prochain mot revient dans/);
 });
 
 test('failed card saves release the guard and keep the card available to retry', async () => {
@@ -149,37 +165,7 @@ test('failed card saves release the guard and keep the card available to retry',
   await grading(s).onGrade(srs.Rating.Good);
   await s.settle();
   assert.equal(saves, 2);
-  assert.match(s.text(), /Prochaine carte dans/);
-});
-
-test('cards past the fixed daily task show as extra practice', async () => {
-  const s = screen(cardsPath, { getStudyQueue: async () => [card], getDailyVocab: async () => ({ total: 20, left: 0, waitUntil: null }) });
-  await s.settle();
-  assert.match(s.text(), /Objectif du jour atteint · cartes en plus/);
-});
-
-test('« Je connais ce mot » schedules the word out and the next new word takes its place', async () => {
-  const replacement = { ...card, id: 'next', fr: 'un loyer' };
-  let loads = 0;
-  const logged: unknown[][] = [];
-  const saved: srs.CardRow[] = [];
-  const daily: string[][] = [];
-  const s = screen(cardsPath, {
-    getStudyQueue: async () => (++loads === 1 ? [card] : [replacement]),
-    saveReview: async (_db: object, row: srs.CardRow) => { saved.push(row); },
-    logAttempt: async (...args: unknown[]) => { logged.push(args.slice(1)); },
-    addToDailyVocab: async (_db: object, ids: string[]) => { daily.push(ids); },
-  });
-  await s.settle();
-  const exercise = grading(s);
-  assert.equal(exercise.isNew, true);
-  await exercise.onKnown();
-  await s.settle();
-  assert.deepEqual(logged, [['vocab', 'test', 0, 0]]);
-  assert.equal(saved[0].state, srs.State.Review);
-  assert.ok(saved[0].due - Date.now() > 3 * 86_400_000);
-  assert.deepEqual(daily, [['next']]);
-  assert.equal(grading(s).card.id, 'next');
+  assert.match(s.text(), /Le prochain mot revient dans/);
 });
 
 test('a right pick on a missed word still in its recognition questions counts as Hard', async () => {
@@ -199,19 +185,13 @@ test('a right pick on a missed word still in its recognition questions counts as
   assert.notEqual(hard.stability, good.stability);
 });
 
-test('the card count says when a pile of reviews cut the new words', async () => {
-  const s = screen(cardsPath, { getStudyQueue: async () => [card], newWordLimit: async () => ({ limit: 6, due: 140 }) });
-  await s.settle();
-  assert.match(s.text(), /6 nouveaux seulement/);
-});
-
 test('empty card queues show a finished state and load failures are visible', async () => {
   const empty = screen(cardsPath);
   await empty.settle();
-  assert.match(empty.text(), /C'est tout pour aujourd'hui/);
+  assert.match(empty.text(), /Tout est revu/);
   const failure = screen(cardsPath, { getStudyQueue: async () => { throw new Error('offline'); } });
   await failure.settle();
-  assert.match(failure.text(), /Impossible de charger les cartes/);
+  assert.match(failure.text(), /Impossible de charger les mots/);
 });
 
 async function startWriting(database: Record<string, Function> = {}) {

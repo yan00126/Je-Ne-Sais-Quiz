@@ -3,7 +3,7 @@ import { Body, H1, Screen, tap } from '../components/ui';
 import { makeStyles, useSetTheme, useTheme } from '../theme/ThemeProvider';
 import { THEME_ORDER, THEMES, type ThemeId } from '../theme/themes';
 
-// « Ton style »: pick one of the three looks. It applies at once; the plan and progress don't change.
+// « Votre style »: pick one of the three looks. It applies at once; the plan and progress don't change.
 export default function StylePicker() {
   const t = useTheme();
   const setTheme = useSetTheme();
@@ -11,8 +11,8 @@ export default function StylePicker() {
   return (
     <Screen>
       <View style={{ gap: 6 }}>
-        <H1>Ton style</H1>
-        <Body muted>Change l’apparence de l’appli. Ton plan et tes progrès ne bougent pas.</Body>
+        <H1>Votre style</H1>
+        <Body muted>Changez l’apparence de l’appli. Vos leçons et vos progrès ne bougent pas.</Body>
       </View>
       {THEME_ORDER.map((id) => {
         const selected = t.id === id;
@@ -129,10 +129,10 @@ const useStyles = makeStyles((t) => ({
       : t.id === 'metro'
         ? { backgroundColor: t.colors.soft, borderColor: t.colors.accent }
         : { borderColor: t.colors.accent },
-  pressed: t.id === 'cahier' ? { boxShadow: `0px 0px 0px ${t.colors.ink}`, transform: [{ translateX: 4 }, { translateY: 4 }] } : { opacity: 0.85 },
+  pressed: t.pressed,
   thumb: { width: 88, height: 104, padding: 8 },
   name: { fontFamily: 'head', fontWeight: '800', fontSize: 20, color: t.colors.ink },
   tagline: { fontSize: 14, lineHeight: 19, fontWeight: '600', color: t.colors.muted },
   radio: { width: 26, height: 26, borderRadius: 13, borderWidth: 2.5, borderColor: t.colors.ink, alignItems: 'center', justifyContent: 'center' },
-  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: t.id === 'cahier' ? t.colors.ink : t.colors.accent },
+  dot: { width: 12, height: 12, borderRadius: 6, backgroundColor: t.colors.mark },
 }));

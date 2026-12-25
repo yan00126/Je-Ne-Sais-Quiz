@@ -76,7 +76,7 @@ const until = async (p, text, ms) => { const end = Date.now() + ms; while (Date.
   await until(p, /^Bravo/, 600000);
   await p.waitForTimeout(500);
   await p.screenshot({ path: out('6-finished'), fullPage: true });
-  await p.getByText('Changer de niveau').click();
+  await p.getByText('Niveaux').click();
   await p.waitForTimeout(400);
   await p.getByText('Dialogues', { exact: true }).click();
   await p.waitForTimeout(800);

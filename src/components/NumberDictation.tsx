@@ -4,13 +4,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { markActive } from '../lib/activity';
 import { getNumberHistory, logNumberAnswer } from '../lib/db';
-import { answerTiming, drillState, PHASE1_DAYS, pickCategory, scoreFor, SERIES, type DrillState, type NumberAnswer } from '../lib/numberDrill';
+import { answerTiming, drillState, pickCategory, scoreFor, SERIES, type DrillState, type NumberAnswer } from '../lib/numberDrill';
 import { CATEGORIES, CATEGORY_BY_ID, makeItem, MAX_TIER, TIER_RATE, type CategoryId, type NumberItem } from '../lib/numbers';
 import { speak } from '../lib/speech';
 import { useStudyTimer } from '../lib/useStudyTimer';
 import { makeStyles, useTheme } from '../theme/ThemeProvider';
 import { outcomeColor, ResultBanner } from './ResultBanner';
-import { Bar, Body, Button, Card, H2, Label, Row, Screen } from './ui';
+import { Options, Prompt } from './lesson/parts';
+import { Bar, Body, Button, Card, H2, Label, QuietButton, Row, Screen } from './ui';
 
 type Checked = { score: number; typed: string; gaveUp: boolean; levelUp: number | null; replayed: boolean };
 
@@ -155,28 +156,15 @@ export function NumberDictation({ header, only, onlyTier }: { header?: ReactNode
   );
 
   // The field, check, the result and « Continuer » stay pinned at the bottom, above the keyboard.
-  // Multiple choice: four options, tapping one checks it. Two per row, or one per row when a label is too long
-  // to fit half the width (« 21 septembre 2028 »).
-  const choices = item.choices;
-  const perRow = choices && choices.some((c) => c.length > 12) ? 1 : 2;
-  const footer = !checked && choices ? (
-    <>
-      {[0, 1, 2, 3].filter((i) => i % perRow === 0).map((i) => (
-        <Row key={i}>
-          {choices.slice(i, i + perRow).map((c) => (
-            <Button key={c} title={c} variant="outline" onPress={() => check(false, c)} />
-          ))}
-        </Row>
-      ))}
-      <Button title="Je ne sais pas" variant="outline" color={t.colors.muted} onPress={() => check(true)} />
-    </>
+  // Multiple choice: the four options are on the page like every other question, only « Je ne sais pas » is pinned.
+  const options = item.choices?.map((c) => ({ key: c, text: c, correct: item.check(c) }));
+  const footer = !checked && options ? (
+    <QuietButton title="Je ne sais pas" onPress={() => check(true)} />
   ) : !checked ? (
     <>
       {answerField}
-      <Row>
-        <Button title="Je ne sais pas" variant="outline" color={t.colors.muted} onPress={() => check(true)} />
-        <Button title="Vérifier" disabled={!typed.trim()} onPress={() => check()} />
-      </Row>
+      <Button title="Vérifier" disabled={!typed.trim()} onPress={() => check()} />
+      <QuietButton title="Je ne sais pas" onPress={() => check(true)} />
     </>
   ) : (
     <ResultBanner
@@ -207,37 +195,26 @@ export function NumberDictation({ header, only, onlyTier }: { header?: ReactNode
   return (
     <Screen footer={footer} fieldAtEnd>
       {header}
-      <Card>
-        <Body muted>
-          {state.phase === 1
-            ? `Phase 1 : nombres seuls · jour ${Math.min(state.day, PHASE1_DAYS)}/${PHASE1_DAYS}`
-            : 'Phase 2 : nombres en situation (prix, heures, dates…)'}
-        </Body>
-        <Bar pct={((Math.min(count, SERIES) - (checked ? 0 : 1)) / SERIES) * 100} />
-      </Card>
-
-      <Card style={styles.card}>
-        <Text style={styles.label}>
-          {Math.min(count, SERIES)}/{SERIES} · {category.label} · {tierLabel(item.tier)}
+      <View style={{ gap: 6 }}>
+        <Text style={styles.count}>
+          {Math.min(count, SERIES)} sur {SERIES} · {category.label}, {tierLabel(item.tier)}
         </Text>
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <Button title={speaking ? 'Lecture…' : '🔊 Réécouter'} variant="outline" disabled={speaking} onPress={() => replay()} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Button title="🐢 Lentement" variant="outline" disabled={speaking} onPress={() => replay(true)} />
-          </View>
-        </View>
-        {!checked && <Body muted>{item.prompt}. Réécouter compte comme une demi-réussite.</Body>}
-        {/* Once checked, the answer you typed stays in the card; before that, the field is in the bottom bar. */}
-        {checked && !checked.gaveUp && answerField}
-        {checked && (
-          <View style={{ gap: 4 }}>
-            <Text style={styles.answer}>{item.display}</Text>
-            <Text style={styles.spoken}>{item.spoken}</Text>
-          </View>
-        )}
-      </Card>
+        <Bar pct={((Math.min(count, SERIES) - (checked ? 0 : 1)) / SERIES) * 100} />
+      </View>
+      <Prompt icon="ear">{options ? 'Qu’est-ce que vous entendez ?' : item.prompt}</Prompt>
+      <Row>
+        <Button title="Écouter" icon="volume-medium" variant="outline" disabled={speaking} onPress={() => replay()} />
+        <Button title="Ralenti" icon="play-back" variant="outline" disabled={speaking} onPress={() => replay(true)} />
+      </Row>
+      {options && <Options options={options} picked={checked ? checked.typed || 'unknown' : null} onPick={(o) => check(false, o.key)} />}
+      {checked && (
+        <Card style={styles.card}>
+          <Text style={styles.answer}>{item.display}</Text>
+          <Text style={styles.spoken}>{item.spoken}</Text>
+          {!options && !checked.gaveUp && checked.score === 0 && <Text style={styles.spoken}>Vous avez écrit : {checked.typed}</Text>}
+        </Card>
+      )}
+      {!checked && <Body muted>Trouvé dès la première écoute : un point. Après une réécoute : un demi-point.</Body>}
 
       {finished && <Summary state={state} total={total} />}
     </Screen>
@@ -270,11 +247,10 @@ function Summary({ state, total }: { state: DrillState; total: number }) {
 }
 
 const useStyles = makeStyles((t) => ({
-  card: { gap: 12 },
-  label: { fontSize: 13, fontWeight: '600', color: t.colors.muted, textAlign: 'center', textTransform: 'uppercase' },
-  row: { flexDirection: 'row', gap: 8 },
+  card: { gap: 6 },
+  count: { fontSize: 14, fontWeight: '700', color: t.colors.muted },
   input: {
-    borderWidth: t.button === 'brutal' ? 2.5 : 2,
+    borderWidth: t.line.frame,
     borderColor: t.colors.border,
     backgroundColor: t.colors.card,
     borderRadius: t.radius.field,
@@ -285,7 +261,7 @@ const useStyles = makeStyles((t) => ({
     fontVariant: ['tabular-nums'],
   },
   answer: { fontFamily: 'head', fontWeight: '800', fontSize: 30, lineHeight: 38, textAlign: 'center', color: t.colors.ink },
-  spoken: { fontSize: 16, lineHeight: 22, textAlign: 'center', color: t.colors.muted, fontStyle: 'italic' },
+  spoken: { fontSize: 16, lineHeight: 22, textAlign: 'center', color: t.colors.muted },
   statRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   statName: { flex: 1, fontSize: 16, fontWeight: '600', color: t.colors.ink },
   statTier: { fontSize: 14, color: t.colors.muted },

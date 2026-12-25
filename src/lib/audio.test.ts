@@ -21,14 +21,21 @@ function setup() {
       return { remove: () => listeners.delete(listener) };
     },
   };
-  const exports: { play?: (text: string, url?: string) => void } = {};
+  const exports: { play?: (text: string, url?: string, onDone?: () => void) => void } = {};
+  let stopRecording = () => {};
+  const ends: (() => void)[] = [];
   const source = readFileSync(new URL('./audio.ts', import.meta.url), 'utf8');
   runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
     exports,
     require: (name: string) => {
       if (name === 'expo-audio') return { createAudioPlayer: () => player };
       if (name === 'expo-speech') return { stop() {} };
-      if (name === './speech') return { speak: (text: string) => spoken.push(text) };
+      if (name === './speech') {
+        return {
+          speak: (text: string, o: { onDone: () => void }) => { spoken.push(text); ends.push(o.onDone); },
+          onStopSpeech: (stop: () => void) => { stopRecording = stop; },
+        };
+      }
       throw new Error(`Unexpected import: ${name}`);
     },
     setTimeout: (fn: () => void) => { timers.add(fn); return fn; },
@@ -36,6 +43,7 @@ function setup() {
   });
   return {
     play: exports.play!, spoken, timers, listeners, player, seeks,
+    ends, stop: () => stopRecording(),
     plays: () => plays,
     emit: (status: object) => [...listeners].forEach((fn) => fn(status)),
     timeout: () => [...timers].forEach((fn) => { timers.delete(fn); fn(); }),
@@ -106,4 +114,37 @@ test('TTS without a recording creates no listeners or timers', () => {
   assert.deepEqual(a.spoken, ['bonjour']);
   assert.equal(a.listeners.size, 0);
   assert.equal(a.timers.size, 0);
+});
+
+test('a recording still loading when the page changes never starts', () => {
+  const a = setup();
+  a.play('ancien', 'old.mp3');
+  const late = [...a.listeners][0];
+  a.stop();
+  late({ isLoaded: true });
+  a.emit({ isLoaded: true });
+  a.timeout();
+  assert.equal(a.plays(), 0);
+  assert.deepEqual(a.spoken, []);
+  assert.equal(a.listeners.size, 0);
+});
+
+test('the end is reported once, for a recording or the device voice, and not after a stop', () => {
+  let ended = 0;
+  const done = () => { ended++; };
+  const a = setup();
+  a.play('mot', 'mot.mp3', done);
+  a.emit({ isLoaded: true });
+  a.emit({ didJustFinish: false });
+  assert.equal(ended, 0);
+  a.emit({ didJustFinish: true });
+  a.emit({ didJustFinish: true });
+  assert.equal(ended, 1);
+  a.play('mot', undefined, done);
+  a.ends[0]();
+  assert.equal(ended, 2);
+  a.play('mot', undefined, done);
+  a.stop();
+  a.ends[1]();
+  assert.equal(ended, 2);
 });

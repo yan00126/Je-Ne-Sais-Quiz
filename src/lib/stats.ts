@@ -4,8 +4,8 @@ import type { Skill } from './db';
 // Long enough to read a text or listen to a clip, short enough that a forgotten open screen doesn't count.
 export const IDLE_MS = 3 * 60_000;
 
-// Daily study goal in minutes, matching the ~60-minute plan on the Today tab.
-export const DAILY_GOAL_MIN = 60;
+// Daily study goal in minutes, about one guided lesson.
+export const DAILY_GOAL_MIN = 30;
 
 // A word is "mastered" once FSRS expects you to remember it for three weeks or more.
 export const MASTERED_DAYS = 21;
